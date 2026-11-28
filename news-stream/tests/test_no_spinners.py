@@ -176,13 +176,17 @@ class NoSpinners(unittest.TestCase):
             self.assertIn("超過 15 秒", note)
             self.assertEqual(page.locator("#ai .spin").count(), 0)
             page.screenshot(path=f"{SHOTS}/test-slow-read.png", full_page=True)
-            page.unroute("**/app/item/ai**", hold)
+            # 重試 while the reads are still held, then let them through: once the hold is off, any read of the page's
+            # own (a re-read on the socket, react-query's retry of an aborted read) loads the scores and takes the note
+            # with its button away, before or during the click
+            page.locator("#ai [data-wait=slow] button", has_text="重試").click()
+            page.wait_for_selector("#ai [data-wait=busy] .spin", timeout=10000)
             for r in held:
                 try:
-                    r.abort()
+                    r.continue_()
                 except Exception:
                     pass
-            page.locator("#ai [data-wait=slow] button", has_text="重試").click()
+            page.unroute("**/app/item/ai**", hold)
             page.wait_for_function("() => !document.querySelector('#ai [data-wait]')", timeout=20000)
             self.assertIn("AI 尚未評分（排隊中）", page.locator("#ai").inner_text())
         finally:
