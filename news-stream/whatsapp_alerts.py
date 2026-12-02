@@ -234,6 +234,19 @@ def listen():
             STOP.wait(corpus.RETRY_GAP)
 
 
+def run_once(streams):
+    """one round: alert on unlink/ban; enter corpus.stage('whatsapp') only while linked, so a long disconnect
+    (> STAGES['whatsapp']) skips its stale backlog on reconnect instead of flooding every group (Deyao, 2026-10-27)."""
+    st = gateway("GET", "/status")
+    check_alerts(st)
+    if (st or {}).get("state") != "linked":
+        return 0
+    with corpus.stage("whatsapp") as restarted:  # back after a stop: nothing filed before is sent
+        if restarted:
+            skip_backlog(streams)
+        return send_due(streams)
+
+
 def run():
     signal.signal(signal.SIGTERM, on_term)
     open(STARTED, "w").close()  # ready while waiting for the lock: the old pod lets go only once this one is ready
@@ -248,11 +261,7 @@ def run():
     threading.Thread(target=listen, name="whatsapp-wake", daemon=True).start()
     while not STOP.is_set():
         try:
-            check_alerts(gateway("GET", "/status"))
-            with corpus.stage("whatsapp") as restarted:  # back after a stop: nothing filed before is sent
-                if restarted:
-                    skip_backlog(STREAMS)
-                send_due(STREAMS)
+            run_once(STREAMS)
         except Exception as e:
             print("whatsapp failed:", repr(e)[:300], flush=True)
             note_error(None, repr(e))

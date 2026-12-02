@@ -14,8 +14,9 @@
 import http from 'node:http'
 import pg from 'pg'
 import pino from 'pino'
-import makeWASocket, { Browsers, DisconnectReason, makeCacheableSignalKeyStore } from 'baileys'
+import makeWASocket, { Browsers, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, makeCacheableSignalKeyStore } from 'baileys'
 import { usePgAuthState, clearAuth } from './pgauth.js'
+import { resolveWaVersion, reconnectDelayMs } from './version.js'
 
 const PORT = Number(process.env.WHATSAPP_GATEWAY_PORT || 8790)
 const logger = pino({ level: process.env.WHATSAPP_LOG || 'warn' })
@@ -29,6 +30,7 @@ let sock = null
 let status = { state: 'connecting', since: now() }
 let stopping = false
 let retry = 0
+let lastVersion = null
 const sent = new Map()          // id → message, for WhatsApp's retry receipts (a recipient that couldn't decrypt)
 const groups = new Map()        // jid → metadata, so sends to a group don't fetch it every time
 
@@ -49,7 +51,14 @@ async function connect ({ pairPhone } = {}) {
     await setStatus({ state: 'unlinked', me: null })
     return null
   }
+  const resolved = await resolveWaVersion({
+    fetchWaWeb: fetchLatestWaWebVersion,
+    fetchBaileys: fetchLatestBaileysVersion,
+    lastKnown: lastVersion
+  })
+  if (resolved.source === 'wa-web' || resolved.source === 'baileys') lastVersion = resolved.version
   const s = makeWASocket({
+    ...(resolved.version ? { version: resolved.version } : {}),
     auth: { creds: auth.state.creds, keys: makeCacheableSignalKeyStore(auth.state.keys, logger) },
     logger,
     // a pairing code links only a real browser name (Baileys README: custom names are for QR links)
@@ -67,7 +76,7 @@ async function connect ({ pairPhone } = {}) {
     if (s !== sock) return
     if (u.connection === 'open') {
       retry = 0
-      await setStatus({ state: 'linked', me: s.user?.id?.split(':')[0].split('@')[0], name: s.user?.name || null })
+      await setStatus({ state: 'linked', me: s.user?.id?.split(':')[0].split('@')[0], name: s.user?.name || null, version: resolved.version?.join('.') || null })
     } else if (u.connection === 'close') {
       const code = u.lastDisconnect?.error?.output?.statusCode
       const reason = String(u.lastDisconnect?.error?.message || '').slice(0, 200)
@@ -77,12 +86,12 @@ async function connect ({ pairPhone } = {}) {
       if (code === DisconnectReason.forbidden) return setStatus({ state: 'banned', last_close })
       if (code === DisconnectReason.connectionReplaced) return setStatus({ state: 'replaced', last_close })
       await setStatus({ state: 'connecting', last_close })
-      // 515 restartRequired comes right after a new link: reconnect at once; otherwise back off up to a minute
-      const wait = code === DisconnectReason.restartRequired ? 0 : Math.min(60, 2 ** retry++) * 1000
+      // 515 restartRequired and first 405 (client outdated) reconnect at once so connect() refreshes WA Web version
+      const wait = reconnectDelayMs(code, retry++, { restartRequired: DisconnectReason.restartRequired })
       setTimeout(() => { if (!stopping && s === sock) connect().catch(e => logger.error({ e }, 'reconnect failed')) }, wait)
     }
   })
-  await setStatus({ state: 'connecting' })
+  await setStatus({ state: 'connecting', version: resolved.version?.join('.') || null })
   return s
 }
 

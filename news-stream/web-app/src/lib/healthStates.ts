@@ -87,6 +87,35 @@ export const pgArchive = (a: J): St => (((a.problems || []) as string[]).length 
 /** WiseSearch: logged out or its health check failed twice in a row (monitor.wisers_down) → lost; a few failed calls →
  * caution */
 export const wisers = (w: J): St => (w.state === "logged_out" || w.down ? "bad" : ((w.problems || []) as string[]).length ? "warn" : "ok");
+/** WhatsApp connecting longer than this stops alerts in practice → lost */
+export const WHATSAPP_CONNECTING_LOST_MS = 5 * 60_000;
+/** backlog past this (matches -MonitorPage.tsx > 20) → lost */
+export const ALERT_BACKLOG_LOST = 20;
+/** WhatsApp alert gateway: unreadable or no state → blind; unlinked/logged_out/banned/replaced, stuck connecting
+ * (> 5 min or 405 client outdated), current send error, or backlog > 20 → lost; brief reconnect or small backlog →
+ * caution; else normal */
+export function whatsapp(w: J, now = Date.now()): St {
+  if (w.error || !w.state) return "blind";
+  if (w.state === "logged_out" || w.state === "banned" || w.state === "replaced" || w.state === "unlinked") return "bad";
+  if (w.state === "connecting") {
+    const sinceMs = typeof w.since === "string" ? Date.parse(w.since) : NaN;
+    const stuck = !Number.isNaN(sinceMs) && now - sinceMs > WHATSAPP_CONNECTING_LOST_MS;
+    if (stuck || w.last_close?.code === 405 || (w.backlog || 0) > ALERT_BACKLOG_LOST) return "bad";
+    return "warn";
+  }
+  if (w.state !== "linked") return "bad";
+  if (w.last_error?.current || (w.backlog || 0) > ALERT_BACKLOG_LOST) return "bad";
+  if ((w.backlog || 0) > 0) return "warn";
+  return "ok";
+}
+/** Telegram alert delivery: unreadable → blind; current send error or backlog > 20 → lost; small backlog → caution;
+ * else normal */
+export function telegram(t: J): St {
+  if (t.error) return "blind";
+  if (t.last_error?.current || (t.backlog || 0) > ALERT_BACKLOG_LOST) return "bad";
+  if ((t.backlog || 0) > 0) return "warn";
+  return "ok";
+}
 /** a part that could not be read (`{error}`) → blind */
 export const unread = (x: J | null | undefined): St | null => (x && x.error ? "blind" : null);
 

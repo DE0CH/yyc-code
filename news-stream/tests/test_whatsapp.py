@@ -135,6 +135,45 @@ class WhatsApp(unittest.TestCase):
         self.assertEqual(m["status"]["state"], "linked")
         self.assertEqual({s["stream"]: s["backlog"] for s in m["streams"]}, {"CEHK": 2, "HKIC": 0})
 
+    def test_disconnected_round_does_not_refresh_stage(self):
+        """A long disconnect (> STAGES['whatsapp']) must skip its backlog on reconnect instead of flooding groups;
+        a brief disconnect (< STAGES['whatsapp']) still delivers items filed meanwhile."""
+        from datetime import datetime, timedelta
+        corpus.db().execute("DELETE FROM kv WHERE k IN ('stage:whatsapp', 'cutoff:whatsapp')")
+        # Seed a healthy round so cursors and stage:whatsapp are current
+        self.assertEqual(wa.run_once(STREAMS), 0)
+        ok_before = corpus.kv_get("stage:whatsapp")["ok"]
+
+        # Brief disconnect: stage:whatsapp is NOT touched, items wait and send on reconnect
+        STATE["state"] = "connecting"
+        add("HKIC", 1, "brief")
+        self.assertEqual(wa.run_once(STREAMS), 0)
+        self.assertEqual(corpus.kv_get("stage:whatsapp")["ok"], ok_before)
+        STATE["state"] = "linked"
+        self.assertEqual(wa.run_once(STREAMS), 1)
+        self.assertEqual([t.split("\n")[0] for _, t in SENT], ["brief0"])
+
+        # Long disconnect (> 45 min): disconnected rounds must NOT refresh ok, so reconnecting skips backlog
+        SENT.clear()
+        old_ok = (datetime.now(corpus.HKT) - timedelta(seconds=corpus.STAGES["whatsapp"] + 120)).isoformat(timespec="seconds")
+        corpus.kv_set("stage:whatsapp", {"ok": old_ok, "down": None})
+        STATE["state"] = "connecting"
+        add("CEHK", 3, "stale")
+        self.assertEqual(wa.run_once(STREAMS), 0)
+        self.assertEqual(corpus.kv_get("stage:whatsapp")["ok"], old_ok)
+        STATE["state"] = "linked"
+        self.assertEqual(wa.run_once(STREAMS), 0)  # stale outage backlog skipped
+        self.assertEqual(SENT, [])
+        add("CEHK", 1, "fresh")
+        self.assertEqual(wa.run_once(STREAMS), 1)
+        self.assertEqual([t.split("\n")[0] for _, t in SENT], ["fresh0"])
+
+    def test_version_resolver_js(self):
+        import subprocess
+        r = subprocess.run(["node", "--test", os.path.join(HERE, "whatsapp", "test", "version.test.js")],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 class WhatsAppWake(unittest.TestCase):  # after WhatsApp
     def test_filing_wakes_the_sender(self):

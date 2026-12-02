@@ -36,6 +36,12 @@ const dur = (s: unknown) => {
 const gib = (b: unknown) => (typeof b === "number" ? `${(b / 2 ** 30).toFixed(1)} GiB` : "–");
 const plain = (v: string) => v.replace(/ · /g, ", ");
 const ago = (iso: unknown, now: number) => { const t = s_(iso) ? Date.parse(s_(iso)!) : NaN; return Number.isNaN(t) ? null : now - t; };
+const when = (v: unknown, now: number) => {
+  const t = s_(v) ? Date.parse(s_(v)!) : NaN;
+  if (Number.isNaN(t)) return "–";
+  const d = (x: number) => new Date(x + 8 * 3600e3).toISOString().slice(0, 10);
+  return d(t) === d(now || Date.now()) ? hhmm(t) : `${d(t).slice(8, 10)}/${d(t).slice(5, 7)} ${hhmm(t)}`;
+};
 const wakeAt = (ms: number, now: number) => {
   const d = (t: number) => new Date(t + 8 * 3600e3).toISOString();
   return (d(ms).slice(0, 10) === d(now).slice(0, 10) ? "" : d(ms).slice(8, 10) + "/" + d(ms).slice(5, 7) + " ") + hhmm(ms);
@@ -242,8 +248,33 @@ function pgLines(pg: J | undefined): Line[] {
   ];
 }
 const WISERS_STATE: Record<string, string> = { held: "logged in", logged_out: "logged out", unknown: "login unknown" };
-function wsLines(w: J | undefined, st: J | undefined): Line[] {
+const WA_STATE: Record<string, string> = { linked: "linked", connecting: "connecting", unlinked: "unlinked", logged_out: "logged out", banned: "banned", replaced: "replaced" };
+function wsLines(w: J | undefined, st: J | undefined, wa: J | undefined, tg: J | undefined, now: number): Line[] {
   const out: Line[] = [];
+  if (wa?.error) out.push(kv("wa", 0, "blind", "WhatsApp", "can't read"));
+  else if (wa) {
+    const k = S.whatsapp(wa, now);
+    const label = WA_STATE[wa.state] || wa.state || "–";
+    const right = wa.state === "linked" ? (wa.last_error?.current ? "send error" : wa.backlog ? `${wa.backlog} waiting` : "linked") : label;
+    out.push(kv("wa", 0, k, "WhatsApp", right));
+    if (k !== "ok") {
+      const reason = wa.state !== "linked"
+        ? [[wa.last_close?.code, wa.last_close?.reason].filter(Boolean).join(" "), wa.since ? `since ${when(wa.since, now)}` : "", wa.backlog ? `${wa.backlog} waiting` : ""].filter(Boolean).join(", ")
+        : wa.last_error?.current ? String(wa.last_error.error) : "";
+      if (reason) out.push(ln("wap", 0, k, reason));
+    }
+    const det = [wa.last_sent_at ? `last ${when(wa.last_sent_at, now)}` : "", wa.streams ? `${wa.streams} groups` : ""].filter(Boolean).join(", ");
+    if (det) out.push(sub("wad", 1, det));
+  }
+  if (tg?.error) out.push(kv("tg", 0, "blind", "Telegram", "can't read"));
+  else if (tg) {
+    const k = S.telegram(tg);
+    const right = tg.last_error?.current ? "send error" : tg.backlog ? `${tg.backlog} waiting` : "up to date";
+    out.push(kv("tg", 0, k, "Telegram", right));
+    if (tg.last_error?.current) out.push(ln("tgp", 0, k, String(tg.last_error.error)));
+    const det = [tg.last_sent_at ? `last ${when(tg.last_sent_at, now)}` : "", tg.streams ? `${tg.streams} channels` : ""].filter(Boolean).join(", ");
+    if (det) out.push(sub("tgd", 1, det));
+  }
   if (w?.error) out.push(kv("ws", 0, "blind", "WiseSearch", "can't read"));
   else if (w) {
     const probs = (w.problems || []) as string[], pr = w.probe as J | null;
@@ -348,7 +379,7 @@ export function HealthPage() {
     { key: "prov", title: "Providers", right: sysRight(hh?.balances_at ? hhmmss(Date.parse(hh.balances_at)) : ""), blind: sysOld, lines: providerLines(hh) },
     { key: "hosts", title: "Hosts", right: sysRight(""), blind: sysOld, lines: hostLines(ai) },
     { key: "pg", title: "Postgres", right: sysRight(""), blind: sysOld, lines: pgLines(hh?.postgres) },
-    { key: "ws", title: "WiseSearch, storage", right: sysRight(""), blind: sysOld, lines: wsLines(hh?.wisers, hh?.storage) },
+    { key: "ws", title: "Alerts, WiseSearch, storage", right: sysRight(""), blind: sysOld, lines: wsLines(hh?.wisers, hh?.storage, hh?.whatsapp, hh?.telegram, srv) },
   ].filter(x => x.lines.length || x.key === "ai");
   return (
     <div className={"hp" + (stale ? " hp-stale" : "")} lang="en" data-ready={d ? "1" : "0"} style={{ width: w, height: h }}>

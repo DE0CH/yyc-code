@@ -162,6 +162,8 @@ class HealthPage(unittest.TestCase):
         self.assertIn("OpenRouter", t)
         self.assertIn("USD 61.52", t)
         self.assertIn("needs you", t)
+        self.assertIn("WhatsApp", t)
+        self.assertIn("Telegram", t)
         ctx.close()
         self.assertEqual(errors, [])
 
@@ -242,6 +244,21 @@ class HealthPage(unittest.TestCase):
                  S.pgArchive({ problems: ['WAL archive failing'] }), S.pgArchive({ problems: [] })],
             ws: [S.wisers({ state: 'held' }), S.wisers({ state: 'held', problems: ['2 failed calls'] }), S.wisers({ state: 'logged_out' }),
                  S.wisers({ state: 'held', down: true })],
+            wa: [S.whatsapp({ state: 'linked', backlog: 0 }),
+                 S.whatsapp({ state: 'linked', backlog: 3 }),
+                 S.whatsapp({ state: 'linked', backlog: 25 }),
+                 S.whatsapp({ state: 'linked', last_error: { current: true, error: 'x' } }),
+                 S.whatsapp({ state: 'linked', last_error: { current: false, error: 'x' } }),
+                 S.whatsapp({ state: 'connecting', since: new Date(10_000_000 - 60_000).toISOString(), backlog: 0 }, 10_000_000),
+                 S.whatsapp({ state: 'connecting', since: new Date(10_000_000 - 6 * 60_000).toISOString(), backlog: 0 }, 10_000_000),
+                 S.whatsapp({ state: 'connecting', last_close: { code: 405, reason: 'Connection Failure' } }, 10_000_000),
+                 S.whatsapp({ state: 'logged_out' }), S.whatsapp({ state: 'banned' }), S.whatsapp({ error: 'no snapshot yet' }), S.whatsapp({})],
+            tg: [S.telegram({ backlog: 0 }),
+                 S.telegram({ backlog: 5 }),
+                 S.telegram({ backlog: 21 }),
+                 S.telegram({ backlog: 0, last_error: { current: true, error: '429' } }),
+                 S.telegram({ backlog: 0, last_error: { current: false, error: '429' } }),
+                 S.telegram({ error: 'no snapshot yet' })],
             prov: [S.provider({ status: 'ok' }), S.provider({ status: 'error' }), S.provider({ status: 'not_connected' })],
             misc: [S.budget({ exhausted: true }), S.budget({}), S.errorsOver(0), S.errorsOver(2), S.stop(), S.sandbox({ status: 'starting' }),
                    S.stale(59_000), S.stale(61_000), S.unread({ error: 'x' })],
@@ -256,6 +273,8 @@ class HealthPage(unittest.TestCase):
         self.assertEqual(out["host"], ["ok", "info", "warn", "bad", "bad"])
         self.assertEqual(out["pg"], ["ok", "warn", "warn", "ok", "warn", "ok"])  # near a limit, a failing backup: amber
         self.assertEqual(out["ws"], ["ok", "warn", "bad", "bad"])
+        self.assertEqual(out["wa"], ["ok", "warn", "bad", "bad", "ok", "warn", "bad", "bad", "bad", "bad", "blind", "blind"])
+        self.assertEqual(out["tg"], ["ok", "warn", "bad", "bad", "ok", "blind"])
         self.assertEqual(out["prov"], ["ok", "blind", "ok"])
         self.assertEqual(out["misc"], ["bad", "ok", "ok", "warn", "bad", "info", "ok", "blind", "blind"])
         self.assertEqual(out["jarvis"], [["warn", "warn"], ["warn", "ok"], ["ink", "ink"], ["info", "info"], ["info", "info"], ["info", "info"], ["info", "info"]])

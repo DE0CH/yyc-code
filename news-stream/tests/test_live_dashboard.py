@@ -374,6 +374,32 @@ class AiActivity(unittest.TestCase):
         self.assertEqual(monitor.provider_line({"id": "2captcha", "status": "ok", "balance_usd": 3.1234}), [["balance", "USD 3.123"]])
         self.assertEqual(monitor.provider_line({"id": "anyapi", "status": "error"}), [])
 
+    def test_whatsapp_and_telegram_slim(self):
+        import monitor
+        wa_panel = {
+            "computed_at": "2026-12-02T10:00:00+08:00",
+            "status": {"state": "connecting", "since": "2026-12-01T00:12:18.868Z", "at": "2026-12-02T01:58:02.768Z",
+                       "version": "2.3000.1056795695", "last_close": {"code": 405, "reason": "Connection Failure", "at": "2026-12-02T01:58:02.768Z"}},
+            "streams": [{"stream": "CEHK", "backlog": 10, "last_sent_at": "2026-12-01T08:10:00+08:00"},
+                        {"stream": "HKIC", "backlog": 2, "last_sent_at": "2026-12-01T08:10:55+08:00"}],
+            "last_error": {"at": "2026-12-01T05:11:19+08:00", "stream": "GALBOT", "error": "Connection Closed", "current": True},
+        }
+        tg_panel = {
+            "computed_at": "2026-12-02T10:00:00+08:00",
+            "streams": [{"stream": "CEHK", "channel": True, "backlog": 0, "last_sent_at": "2026-12-02T09:55:00+08:00"},
+                        {"stream": "NOCH", "channel": False, "backlog": None, "last_sent_at": None}],
+            "last_error": None,
+        }
+        with mock.patch.object(monitor, "_panel_value", side_effect=lambda n: (0, {"whatsapp": wa_panel, "telegram": tg_panel}[n])):
+            wa = monitor.whatsapp_slim()
+            tg = monitor.telegram_slim()
+        self.assertEqual((wa["state"], wa["backlog"], wa["streams"], wa["last_sent_at"]),
+                         ("connecting", 12, 2, "2026-12-01T08:10:55+08:00"))
+        self.assertEqual(wa["last_close"]["code"], 405)
+        self.assertEqual(wa["last_error"]["current"], True)
+        self.assertEqual((tg["backlog"], tg["streams"], tg["last_sent_at"], tg["last_error"]),
+                         (0, 1, "2026-12-02T09:55:00+08:00", None))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

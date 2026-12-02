@@ -2583,6 +2583,45 @@ def wisers_slim():
                 problems=h.get("problems") or [], down=bool(h.get("down")))
 
 
+def whatsapp_slim():
+    """WhatsApp alert gateway health in one line's worth (the monitor's whatsapp panel)"""
+    s = _slim_panel("whatsapp", ("status", "streams", "last_error"))
+    if "error" in s:
+        return s
+    st = s.pop("status") or {}
+    streams = s.pop("streams") or []
+    err = s.pop("last_error")
+    lc = st.get("last_close")
+    return dict(
+        s,
+        state=st.get("state"),
+        since=st.get("since"),
+        at=st.get("at"),
+        version=st.get("version"),
+        last_close={k: lc.get(k) for k in ("code", "reason", "at")} if isinstance(lc, dict) else None,
+        backlog=sum(x.get("backlog") or 0 for x in streams),
+        streams=len(streams),
+        last_sent_at=max((x.get("last_sent_at") for x in streams if x.get("last_sent_at")), default=None),
+        last_error={k: err.get(k) for k in ("at", "stream", "error", "current", "resolved_at")} if isinstance(err, dict) else None,
+    )
+
+
+def telegram_slim():
+    """Telegram alert delivery health in one line's worth (the monitor's telegram panel)"""
+    s = _slim_panel("telegram", ("streams", "last_error"))
+    if "error" in s:
+        return s
+    streams = [x for x in (s.pop("streams") or []) if x.get("channel")]
+    err = s.pop("last_error")
+    return dict(
+        s,
+        backlog=sum(x.get("backlog") or 0 for x in streams),
+        streams=len(streams),
+        last_sent_at=max((x.get("last_sent_at") for x in streams if x.get("last_sent_at")), default=None),
+        last_error={k: err.get(k) for k in ("at", "stream", "error", "current", "resolved_at")} if isinstance(err, dict) else None,
+    )
+
+
 def _usd(v, d=2):
     return "–" if v is None else f"USD {float(v):,.{d}f}"
 
@@ -2665,6 +2704,8 @@ def health_slim():
                                                "memory_mib", "memory_limit_mib", "space", "databases", "wal_bytes", "archive"))
     out["storage"] = _slim_panel("storage", ("buckets", "bytes", "objects"))
     out["wisers"] = wisers_slim()
+    out["whatsapp"] = whatsapp_slim()
+    out["telegram"] = telegram_slim()
     return out
 
 

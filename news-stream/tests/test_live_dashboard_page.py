@@ -195,6 +195,9 @@ def sys_fixture(edit=None, age=0):
                                        "last_backup": TODAY + "T03:57:09+08:00", "last_failed": None, "problems": []}},
               "wisers": {"state": "held", "since": TODAY + "T14:02:00+08:00", "probe": {"at": TODAY + "T16:12:00+08:00", "ok": True, "secs": 1.2},
                          "failures": {}, "logins_1h": 0, "failed_logins_1h": 0, "today": 12, "problems": []},
+              "whatsapp": {"state": "linked", "since": TODAY + "T08:00:00+08:00", "at": z(10), "version": "2.3000.1056795695",
+                           "last_close": None, "backlog": 0, "streams": 8, "last_sent_at": TODAY + "T16:10:00+08:00", "last_error": None},
+              "telegram": {"backlog": 0, "streams": 8, "last_sent_at": TODAY + "T16:11:00+08:00", "last_error": None},
               "storage": {"buckets": [{"name": "yyc-pg-pitr", "objects": 8194, "bytes": 159413804689},
                                       {"name": "yyc-pg-backups", "objects": 6869, "bytes": 122001146482},
                                       {"name": "yyc-tiktok-videos", "objects": 390, "bytes": 4437131926}] +
@@ -483,15 +486,17 @@ class LivePage(unittest.TestCase):
                   "CPU 1.39 of 4 cores", "memory 4.8 GiB of 6.0 GiB", "longest open transaction 2 min (app, yyc-news-stream, active)",
                   "WAL archive: last 25 s ago, 0 waiting", "Postgres space: 15.8 GiB free of 97.9 GiB (alert under 20.0 GiB)", "volume pg-1",
                   "WiseSearch: logged in since 14:02", "health check ok (1.2 s", "no failed calls in 15 min", "12 searches today",
+                  "WhatsApp: linked, up to date, last sent 16:10", "Telegram: up to date, last sent 16:11 (8 channels)",
                   "Object storage: 266.2 GiB in 15,453 objects, 12 buckets", "Hetzner's bucket stats", "yyc-pg-pitr 148.5 GiB, 8,194 objects",
                   "yyc-extra-8"):
             self.assertIn(x, sys_)
         # under the free-space floor: the space line in amber (near a limit; nobody is stopped), never red; the load and
-        # WiseSearch lines quiet
+        # WiseSearch, WhatsApp and Telegram lines quiet
         self.assertEqual(page.locator(".lp[data-panel=sys] .row.warnc", has_text="Postgres space").count(), 1)
-        for x in ("Postgres space", "Postgres load", "WiseSearch"):
+        for x in ("Postgres space", "Postgres load", "WiseSearch", "WhatsApp", "Telegram"):
             self.assertEqual(page.locator(".lp[data-panel=sys] .row.why", has_text=x).count(), 0, x)
-        self.assertEqual(page.locator(".lp[data-panel=sys]").locator(".row.warnc, .row.blindc", has_text="Postgres load").count(), 0)
+        for x in ("Postgres load", "WhatsApp", "Telegram"):
+            self.assertEqual(page.locator(".lp[data-panel=sys]").locator(".row.warnc, .row.blindc", has_text=x).count(), 0, x)
         self.assertEqual(page.locator(".lp[data-panel=sys] .row.blindc", has_text="AnyAPI").count(), 1)
         self.assertEqual(page.locator(".lp[data-panel=sys] .row.why", has_text="wisers 0/1").count(), 1)
         self.assertEqual(page.locator(".lp[data-panel=sys] .row.warnc", has_text="last run failed: forums").count(), 1)
@@ -563,12 +568,15 @@ class LivePage(unittest.TestCase):
             h["postgres"]["connections"]["total"] = 290
             h["postgres"]["archive"]["problems"] = ["the base backup failed at 03:57"]
             h["wisers"].update(problems=["3 call(s) failed in the last 15 min (3 timeout)"], down=False)
+            h["whatsapp"].update(state="connecting", since=(datetime.now(timezone.utc) - timedelta(seconds=30)).isoformat(), backlog=2)
+            h["telegram"].update(backlog=3)
             h["storage"]["refresh_error"] = "HTTP 503"
             h["storage"]["buckets"][0] = {"name": "yyc-pg-pitr", "error": "AccessDenied"}
         sys_fixture(amber)
         page.wait_for_selector(".lp[data-panel=sys] .row.warnc:has-text('mcp 1/2')", timeout=20000)
         for x in ("YYC AI pods: pigeon 1/2, magpie 1/2", "aws-a00000", "mcp 1/2", "last run failed: forums", "nodes: 3 of 5 ready",
-                  "Postgres load: 290 of 300", "the base backup failed", "Postgres space", "WiseSearch: logged in"):
+                  "Postgres load: 290 of 300", "the base backup failed", "Postgres space", "WiseSearch: logged in",
+                  "WhatsApp: connecting", "Telegram: 3 waiting"):
             self.assertEqual(sp.locator(".row.warnc", has_text=x).count(), 1, x)
         for x in ("AnyAPI", "Object storage:"):
             self.assertEqual(sp.locator(".row.blindc", has_text=x).count(), 1, x)
@@ -590,10 +598,13 @@ class LivePage(unittest.TestCase):
             for n in h["nodes"]:
                 n["ready"] = False
             h["wisers"].update(problems=["its health check failed 2 times in a row (timeout: )"], down=True)
+            h["whatsapp"].update(state="connecting", last_close={"code": 405, "reason": "Connection Failure"})
+            h["telegram"].update(last_error={"at": TODAY + "T16:12:00+08:00", "stream": "CEHK", "error": "HTTP 429", "current": True})
             h["postgres"] = {"error": "timeout"}
         sys_fixture(red, age=180)
         page.wait_for_selector(".lp[data-panel=sys] .row.why:has-text('pigeon 0/2')", timeout=20000)
-        for x in ("YYC AI pods: pigeon 0/2", "hermit-gw", "aws-922e69", "wisers 0/1", "late: forums", "nodes: 0 of 5 ready", "WiseSearch: logged in"):
+        for x in ("YYC AI pods: pigeon 0/2", "hermit-gw", "aws-922e69", "wisers 0/1", "late: forums", "nodes: 0 of 5 ready",
+                  "WiseSearch: logged in", "WhatsApp: connecting", "Telegram: send error"):
             self.assertEqual(sp.locator(".row.why", has_text=x).count(), 1, x)
         self.assertEqual(sp.locator(".row.blindc", has_text="Postgres: can't read: timeout").count(), 1)
         # the figures are three minutes old: blind, in the header of both panels
@@ -733,7 +744,7 @@ class LivePage(unittest.TestCase):
             self.assertEqual(got["cut"], [], (w, h))
             self.assertNotIn("more line", text, (w, h))
             self.assertEqual(page.locator(".lp[data-panel=sys] a").count(), 0, (w, h))
-            for x in names + ("Postgres", "WiseSearch", "Object storage", "nodes", "CronJobs", "Deployments", "YYC AI pods", "gateway"):
+            for x in names + ("Postgres", "WhatsApp", "Telegram", "WiseSearch", "Object storage", "nodes", "CronJobs", "Deployments", "YYC AI pods", "gateway"):
                 self.assertIn(x, text, (w, h, x))
             self.assertTrue(got["aws"] and got["aws"][0]["text"].startswith("AWS"), (w, h, got["aws"]))
             self.assertEqual([x["text"] for x in got["aws"] if not x["whole"]], [], (w, h))

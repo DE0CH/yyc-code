@@ -24,7 +24,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { BUILD_ID } from "../lib/build";
 import { dt, hkDayOf } from "../lib/dates";
-import { deploymentLost } from "../lib/healthStates";
+import { deploymentLost, telegram as telegramState, whatsapp as whatsappState, type St } from "../lib/healthStates";
 import { monoEmoji } from "../lib/monoEmoji";
 import { subscribeUpdate } from "../lib/update";
 import type { Card, LiveData, LiveSys, PanelId } from "../server/live";
@@ -506,6 +506,8 @@ const when = (v: unknown, now: number) => {
   return d(t) === d(now || Date.now()) ? hhmm(t) : `${d(t).slice(8, 10)}/${d(t).slice(5, 7)} ${hhmm(t)}`;
 };
 const WISERS_STATE: Record<string, string> = { held: "logged in", logged_out: "logged out", unknown: "login unknown" };
+const WA_STATE: Record<string, string> = { linked: "linked", connecting: "connecting", unlinked: "unlinked", logged_out: "logged out", banned: "banned", replaced: "replaced" };
+const stClass = (st: St) => (st === "bad" ? "why" : st === "warn" ? "warnc" : st === "blind" ? "blindc" : st === "info" ? "infoc" : undefined);
 
 /** a box narrower than this (a phone) shows each part of a Systems line on its own row; wider, they share one */
 const SYS_NARROW = 600;
@@ -590,6 +592,27 @@ function wisersItems(w: J, now: number, narrow: boolean): Item[] {
   ]], narrow);
 }
 
+/** WhatsApp alert gateway health (monitor.py whatsapp panel) */
+function whatsappItems(wa: J | null, now: number): Item[] {
+  if (!wa) return [];
+  if (wa.error) return [row("wa", "blindc", <span>WhatsApp: can't read: {wa.error}</span>)];
+  const k = stClass(whatsappState(wa, now));
+  const label = WA_STATE[wa.state] || wa.state || "unknown";
+  const lc = wa.state !== "linked" && wa.last_close ? ` (${[wa.last_close.code, wa.last_close.reason].filter(Boolean).join(" ")})` : "";
+  const err = wa.last_error?.current ? `; error: ${wa.last_error.error}` : "";
+  return [row("wa", k, <span>WhatsApp: <b>{label}</b>{wa.since && wa.state !== "linked" ? ` since ${when(wa.since, now)}` : ""}, {wa.backlog ? `${wa.backlog} waiting` : "up to date"}{wa.last_sent_at ? `, last sent ${when(wa.last_sent_at, now)}` : ""}{lc}{err}</span>)];
+}
+
+/** Telegram alert delivery health (monitor.py telegram panel) */
+function telegramItems(tg: J | null, now: number): Item[] {
+  if (!tg) return [];
+  if (tg.error) return [row("tg", "blindc", <span>Telegram: can't read: {tg.error}</span>)];
+  const k = stClass(telegramState(tg));
+  const status = tg.last_error?.current ? "send error" : tg.backlog ? `${tg.backlog} waiting` : "up to date";
+  const err = tg.last_error?.current ? `: ${tg.last_error.error}` : "";
+  return [row("tg", k, <span>Telegram: <b>{status}</b>{tg.last_sent_at ? `, last sent ${when(tg.last_sent_at, now)}` : ""}{tg.streams ? ` (${tg.streams} channels)` : ""}{err}</span>)];
+}
+
 /** YYC's Hetzner Object Storage buckets (monitor.py storage panel): Hetzner's own figures, as many buckets a line as
  * fit (one on a phone); a bucket that can't be read first, then the biggest */
 function storageItems(st: J, now: number, w: number): Item[] {
@@ -642,6 +665,7 @@ function SysPanel({ box, sys, now }: { box: Box; sys: LiveSys | null; now: numbe
   const notReady = nodes.filter(n => !n.ready || n.pressure?.length || n.unschedulable);
   const hosts = (ai.hosts || []) as J[], svc = (ai.service || []) as J[];
   const providers = (hh?.providers || []) as J[], wisers = (hh?.wisers || {}) as J, storage = (hh?.storage || {}) as J;
+  const wa = (hh?.whatsapp || null) as J | null, tg = (hh?.telegram || null) as J | null;
   const px = box.h - HEADER - 2 - 4;  // the box less its header, rules and padding
   const inner = box.w - 2 - 8;        // less its rules and padding
   const ncol = Math.max(1, Math.floor((inner + COL_GAP) / (COL_MIN + COL_GAP)));
@@ -685,8 +709,10 @@ function SysPanel({ box, sys, now }: { box: Box; sys: LiveSys | null; now: numbe
       nodesRow(), depsRow(), cjRow(), podsRow(),
       ...hostItems(hosts, fold, narrow),
       ...noHosts(),
-      sec("s3", "Postgres, WiseSearch, object storage"),
+      sec("s3", "Postgres, alerts, WiseSearch, object storage"),
       ...pgItems(pg, now, narrow),
+      ...whatsappItems(wa, now),
+      ...telegramItems(tg, now),
       ...wisersItems(wisers, now, narrow),
       ...storageItems(storage, now, w),
     ];
@@ -714,6 +740,11 @@ function SysPanel({ box, sys, now }: { box: Box; sys: LiveSys | null; now: numbe
     const pgRow = pg.error ? row("pg", "blindc", <>Postgres: can't read: {pg.error}</>)
       : row("pg", low || busy || pp.length ? "warnc" : undefined, <span>Postgres: <b>{c.total ?? "–"}</b> of {c.max ?? "–"} connections, <b>{pg.tps ?? "–"}</b> transactions/s, <b>{gib(sp.free_bytes)}</b> free{low ? ` (alert under ${gib(sp.floor_bytes)})` : ""}{pp.length ? "; WAL archive: " + pp.join("; ") : ""}</span>);
     const bad = ((storage.buckets || []) as J[]).filter(b => b.error).map(b => b.name);
+    const waOk = wa && !wa.error && whatsappState(wa, now) === "ok";
+    const tgOk = tg && !tg.error && telegramState(tg) === "ok";
+    const alertRows = waOk && tgOk
+      ? [row("alerts", undefined, <span>WhatsApp: <b>linked</b>, up to date · Telegram: <b>up to date</b></span>)]
+      : [...whatsappItems(wa, now), ...telegramItems(tg, now)];
     return [
       ...stopRows(),
       ...(heads ? [sec("s1", <>Providers, balances as of {clock(hh!.balances_at)}</>)] : []),
@@ -722,8 +753,9 @@ function SysPanel({ box, sys, now }: { box: Box; sys: LiveSys | null; now: numbe
       ...(ok.length ? [row("ok", undefined, ok.join(" · "))] : []), ...probs,
       ...hostItems(hosts, true, true),
       ...noHosts(),
-      ...(heads ? [sec("s3", "Postgres, WiseSearch, object storage")] : []),
+      ...(heads ? [sec("s3", "Postgres, alerts, WiseSearch, object storage")] : []),
       pgRow,
+      ...alertRows,
       ...wisersItems(wisers, now, true).slice(0, 1),
       ...storageItems(storage, now, w).slice(0, 1),
       ...(bad.length ? [row("bkbad", "blindc", <>buckets that can't be read: {bad.join(", ")}</>)] : []),
