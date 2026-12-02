@@ -735,16 +735,13 @@ function SysPanel({ box, sys, now }: { box: Box; sys: LiveSys | null; now: numbe
     if (cjK) probs.push(cjRow()); else ok.push(`CronJobs ${cj.n ?? "–"} on, ${cj.running ?? 0} running`);
     if (podsK || !svc.length) probs.push(podsRow());
     else ok.push(`YYC AI pods ${svc.reduce((t, x) => t + (x.ready || 0), 0)} of ${svc.reduce((t, x) => t + (x.desired || 0), 0)} ready`);
+    if (wa) { if (!wa.error && whatsappState(wa, now) === "ok") ok.push("WhatsApp linked"); else probs.push(...whatsappItems(wa, now)); }
+    if (tg) { if (!tg.error && telegramState(tg) === "ok") ok.push("Telegram ok"); else probs.push(...telegramItems(tg, now)); }
     const c = (pg.connections || {}) as J, sp = (pg.space || {}) as J, pp = ((pg.archive || {}) as J).problems as string[] || [];
     const low = typeof sp.free_bytes === "number" && sp.free_bytes < sp.floor_bytes, busy = c.max && c.total >= 0.8 * c.max;
     const pgRow = pg.error ? row("pg", "blindc", <>Postgres: can't read: {pg.error}</>)
       : row("pg", low || busy || pp.length ? "warnc" : undefined, <span>Postgres: <b>{c.total ?? "–"}</b> of {c.max ?? "–"} connections, <b>{pg.tps ?? "–"}</b> transactions/s, <b>{gib(sp.free_bytes)}</b> free{low ? ` (alert under ${gib(sp.floor_bytes)})` : ""}{pp.length ? "; WAL archive: " + pp.join("; ") : ""}</span>);
     const bad = ((storage.buckets || []) as J[]).filter(b => b.error).map(b => b.name);
-    const waOk = wa && !wa.error && whatsappState(wa, now) === "ok";
-    const tgOk = tg && !tg.error && telegramState(tg) === "ok";
-    const alertRows = waOk && tgOk
-      ? [row("alerts", undefined, <span>WhatsApp: <b>linked</b>, up to date · Telegram: <b>up to date</b></span>)]
-      : [...whatsappItems(wa, now), ...telegramItems(tg, now)];
     return [
       ...stopRows(),
       ...(heads ? [sec("s1", <>Providers, balances as of {clock(hh!.balances_at)}</>)] : []),
@@ -755,7 +752,6 @@ function SysPanel({ box, sys, now }: { box: Box; sys: LiveSys | null; now: numbe
       ...noHosts(),
       ...(heads ? [sec("s3", "Postgres, alerts, WiseSearch, object storage")] : []),
       pgRow,
-      ...alertRows,
       ...wisersItems(wisers, now, true).slice(0, 1),
       ...storageItems(storage, now, w).slice(0, 1),
       ...(bad.length ? [row("bkbad", "blindc", <>buckets that can't be read: {bad.join(", ")}</>)] : []),
