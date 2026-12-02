@@ -215,6 +215,22 @@ class HealthPage(unittest.TestCase):
         finally:
             L.sys_fixture()
 
+    def test_5b_whatsapp_and_telegram_errors(self):
+        def broken(_, h):
+            h["whatsapp"].update(state="connecting", last_close={"code": 405, "reason": "Connection Failure"}, backlog=42)
+            h["telegram"].update(last_error={"at": L.TODAY + "T16:12:00+08:00", "stream": "CEHK", "error": "HTTP 429", "current": True})
+        L.sys_fixture(broken)
+        try:
+            ctx, page = page_at(self.wk, W, H)
+            self.assertEqual(page.locator(".hp-kv.bad:has-text('WhatsApp') .v").inner_text(), "connecting")
+            bad_lines = " ".join(page.locator(".hp-ln.bad").all_inner_texts())
+            self.assertIn("405 Connection Failure", bad_lines)
+            self.assertEqual(page.locator(".hp-kv.bad:has-text('Telegram') .v").inner_text(), "send error")
+            self.assertIn("HTTP 429", bad_lines)
+            ctx.close()
+        finally:
+            L.sys_fixture()
+
     def test_6_the_shell(self):
         ctx, page = page_at(self.wk, W, H, path="/app/health")
         page.wait_for_selector("iframe[data-frame='0']", timeout=60000)
