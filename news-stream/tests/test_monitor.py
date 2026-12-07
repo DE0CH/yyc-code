@@ -299,6 +299,7 @@ class Stops(unittest.TestCase):
         self.assertEqual(st["openrouter"]["since"], "2026-10-14T21:07:00+08:00")
         self.assertEqual(st["openrouter"]["last_failed"], "2026-10-14T21:30:00+08:00")
         self.assertTrue(st["openrouter"]["notified"])
+        self.assertEqual(st["tikhub"]["id"], "tikhub")
         self.assertEqual(st["tikhub"]["name"], "TikHub")
         self.assertEqual(st["tikhub"]["tag"], "balance used up")
         self.assertIn("stops", monitor.PANELS)
