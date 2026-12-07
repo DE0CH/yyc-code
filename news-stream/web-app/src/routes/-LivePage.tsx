@@ -24,7 +24,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { BUILD_ID } from "../lib/build";
 import { dt, hkDayOf } from "../lib/dates";
-import { deploymentLost, telegram as telegramState, whatsapp as whatsappState, type St } from "../lib/healthStates";
+import { deploymentLost, provider as providerState, stop as stopState, telegram as telegramState, whatsapp as whatsappState, type St } from "../lib/healthStates";
 import { monoEmoji } from "../lib/monoEmoji";
 import { subscribeUpdate } from "../lib/update";
 import type { Card, LiveData, LiveSys, PanelId } from "../server/live";
@@ -670,7 +670,7 @@ function SysPanel({ box, sys, now }: { box: Box; sys: LiveSys | null; now: numbe
   const inner = box.w - 2 - 8;        // less its rules and padding
   const ncol = Math.max(1, Math.floor((inner + COL_GAP) / (COL_MIN + COL_GAP)));
   const colW = Math.floor((inner - (ncol - 1) * COL_GAP) / ncol);
-  const stopRows = () => stops.map((x, i) => row(`stop${i}`, "why", <>{x.name}: {x.tag || "requests failing"}{x.error ? `, ${x.error}` : ""}{x.since ? `, since ${clock(x.since)}` : ""}</>));
+  const stopRows = () => stops.map((x, i) => row(`stop${i}`, stClass(stopState(x)), <>{x.name}: {x.tag || "requests failing"}{x.error ? `, ${x.error}` : ""}{x.since ? `, since ${clock(x.since)}` : ""}</>));
   // a node down or under pressure is amber (its pods move; what is really down shows on its own line); red when none is ready
   const nodesK = nodeErr ? "blindc" : nodes.length && nodes.every(n => !n.ready) ? "why" : notReady.length ? "warnc" : undefined;
   const nodesRow = () => row("nodes", nodesK, <>nodes: {nodeErr ? `can't read: ${nodeErr}` : `${nodes.length - notReady.length} of ${nodes.length} ready`}
@@ -699,7 +699,8 @@ function SysPanel({ box, sys, now }: { box: Box; sys: LiveSys | null; now: numbe
       ...providers.flatMap(p => {
         const figs = (p.figs || []) as [string, string][];
         const bad = p.status !== "ok", rest = figs.length > 1 && figs[1][0] === "today" ? 2 : 1;
-        return [row(`p${p.id}`, bad ? (p.status === "error" ? "blindc" : "dim") : undefined, <><span className="pn" data-provider={p.id}>{p.name}</span>
+        const pCls = p.status === "not_connected" ? "dim" : stClass(providerState(p));
+        return [row(`p${p.id}`, pCls, <><span className="pn" data-provider={p.id}>{p.name}</span>
             {bad ? <span>{p.status === "not_connected" ? "not connected" : "can't read"}: {s_(p.error)}</span>
               : figs.length ? <span>{figs[0][0]} <b>{figs[0][1]}</b>{rest === 2 ? <>, today <b>{figs[1][1]}</b></> : null}</span> : null}
             <span className="src dim">{srcShort(p.source)}</span></>, s_(p.source) || undefined),
@@ -723,7 +724,8 @@ function SysPanel({ box, sys, now }: { box: Box; sys: LiveSys | null; now: numbe
     const per = Math.max(1, Math.floor((w + 6) / (PC_W + 6))), cw = Math.floor((w - (per - 1) * 6) / per);
     const cells = providers.map(p => {
       const figs = (p.figs || []) as [string, string][], bad = p.status !== "ok";
-      return <span key={p.id} className={"pc" + (bad ? (p.status === "error" ? " blindc" : " dim") : "")} style={{ width: cw }} title={s_(p.source) || undefined}>
+      const pCls = p.status === "not_connected" ? "dim" : stClass(providerState(p));
+      return <span key={p.id} className={"pc" + (pCls ? ` ${pCls}` : "")} style={{ width: cw }} title={s_(p.source) || undefined}>
         <span data-provider={p.id}>{s_(p.name)?.split(" (")[0]}</span> {bad ? (p.status === "not_connected" ? "not connected" : `can't read: ${s_(p.error)}`)
           : figs.length ? <>{figs[0][0]} <b>{figs[0][1]}</b></> : null}</span>;
     });

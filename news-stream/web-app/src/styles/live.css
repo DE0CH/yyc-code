@@ -113,6 +113,8 @@ html.live-doc.live-phone, html.live-doc.live-phone body { overflow-x:hidden; ove
 .lp .st .col + .col { margin-left:6px; padding-left:6px; border-left:1px solid var(--rule); }
 .lp .st .col > .sec:first-child { margin-top:0; border-top:0; }
 .lp .st .pc { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }  /* Systems' compact form: a provider's cell */
+.lp .st .pc.why, .lp .st .pc.why > span, .lp .st .pc.why b { color:var(--bad); }
+.lp .st .pc.warnc, .lp .st .pc.warnc > span, .lp .st .pc.warnc b { color:var(--warn); }
 .lp .st .pc.blindc { color:var(--blind); } .lp .st .pc.dim { color:var(--mut); }
 .lp .st .pc > span { color:var(--ink); }
 .lp .st .tag { margin-left:0; }

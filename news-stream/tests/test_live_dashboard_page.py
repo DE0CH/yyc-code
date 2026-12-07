@@ -572,12 +572,16 @@ class LivePage(unittest.TestCase):
             h["telegram"].update(backlog=3)
             h["storage"]["refresh_error"] = "HTTP 503"
             h["storage"]["buckets"][0] = {"name": "yyc-pg-pitr", "error": "AccessDenied"}
+            h["stops"] = [{"id": "tikhub", "name": "TikHub", "tag": "out of credit", "since": TODAY + "T16:00:00+08:00"}]
+            for p in h["providers"]:
+                if p.get("id") == "tikhub":
+                    p["out_of_credit"] = True
         sys_fixture(amber)
         page.wait_for_selector(".lp[data-panel=sys] .row.warnc:has-text('mcp 1/2')", timeout=20000)
-        for x in ("YYC AI pods: pigeon 1/2, magpie 1/2", "aws-a00000", "mcp 1/2", "last run failed: forums", "nodes: 3 of 5 ready",
+        for x in ("TikHub: out of credit", "TikHub", "YYC AI pods: pigeon 1/2, magpie 1/2", "aws-a00000", "mcp 1/2", "last run failed: forums", "nodes: 3 of 5 ready",
                   "Postgres load: 290 of 300", "the base backup failed", "Postgres space", "WiseSearch: logged in",
                   "WhatsApp: connecting", "Telegram: 3 waiting"):
-            self.assertEqual(sp.locator(".row.warnc", has_text=x).count(), 1, x)
+            self.assertGreaterEqual(sp.locator(".row.warnc", has_text=x).count(), 1, x)
         for x in ("AnyAPI", "Object storage:"):
             self.assertEqual(sp.locator(".row.blindc", has_text=x).count(), 1, x)
         self.assertEqual(sp.locator(".bk.blindc", has_text="yyc-pg-pitr can't read").count(), 1)
@@ -601,11 +605,15 @@ class LivePage(unittest.TestCase):
             h["whatsapp"].update(state="connecting", last_close={"code": 405, "reason": "Connection Failure"})
             h["telegram"].update(last_error={"at": TODAY + "T16:12:00+08:00", "stream": "CEHK", "error": "HTTP 429", "current": True})
             h["postgres"] = {"error": "timeout"}
+            h["stops"] = [{"id": "openrouter", "name": "OpenRouter", "tag": "out of credit", "since": TODAY + "T16:05:00+08:00"}]
+            for p in h["providers"]:
+                if p.get("id") == "openrouter":
+                    p["out_of_credit"] = True
         sys_fixture(red, age=180)
         page.wait_for_selector(".lp[data-panel=sys] .row.why:has-text('pigeon 0/2')", timeout=20000)
-        for x in ("YYC AI pods: pigeon 0/2", "hermit-gw", "aws-922e69", "wisers 0/1", "late: forums", "nodes: 0 of 5 ready",
+        for x in ("OpenRouter: out of credit", "OpenRouter", "YYC AI pods: pigeon 0/2", "hermit-gw", "aws-922e69", "wisers 0/1", "late: forums", "nodes: 0 of 5 ready",
                   "WiseSearch: logged in", "WhatsApp: connecting", "Telegram: send error"):
-            self.assertEqual(sp.locator(".row.why", has_text=x).count(), 1, x)
+            self.assertGreaterEqual(sp.locator(".row.why", has_text=x).count(), 1, x)
         self.assertEqual(sp.locator(".row.blindc", has_text="Postgres: can't read: timeout").count(), 1)
         # the figures are three minutes old: blind, in the header of both panels
         self.assertEqual(page.locator(".lp[data-panel=sys] > h2 .blind", has_text="no update since").count(), 1)

@@ -275,8 +275,17 @@ class HealthPage(unittest.TestCase):
                  S.telegram({ backlog: 0, last_error: { current: true, error: '429' } }),
                  S.telegram({ backlog: 0, last_error: { current: false, error: '429' } }),
                  S.telegram({ error: 'no snapshot yet' })],
-            prov: [S.provider({ status: 'ok' }), S.provider({ status: 'error' }), S.provider({ status: 'not_connected' })],
-            misc: [S.budget({ exhausted: true }), S.budget({}), S.errorsOver(0), S.errorsOver(2), S.stop(), S.sandbox({ status: 'starting' }),
+            prov: [S.provider({ status: 'ok' }), S.provider({ status: 'error' }), S.provider({ status: 'not_connected' }),
+                   S.provider({ id: 'openrouter', status: 'ok', credit_balance_usd: 10 }),
+                   S.provider({ id: 'openrouter', status: 'ok', credit_balance_usd: 0 }),
+                   S.provider({ id: 'openrouter', status: 'ok', out_of_credit: true }),
+                   S.provider({ id: 'tikhub', status: 'ok', balance_usd: 0 }),
+                   S.provider({ id: 'iproyal', status: 'ok', left_gb: 0 }),
+                   S.provider({ id: 'anyapi', status: 'ok', out_of_credit: true }),
+                   S.provider({ id: 'hetzner', status: 'ok' })],
+            misc: [S.budget({ exhausted: true }), S.budget({}), S.errorsOver(0), S.errorsOver(2),
+                   S.stop({ id: 'openrouter' }), S.stop({ id: 'tikhub' }), S.stop({ id: 'iproyal' }),
+                   S.sandbox({ status: 'starting' }),
                    S.stale(59_000), S.stale(61_000), S.unread({ error: 'x' })],
             jarvis: ['waiting', 'idle', 'working', 'background', 'frozen', 'scheduled', 'booting'].map(x => [S.jarvis(x), S.jarvisMarker(x)]),
           }));""")
@@ -291,8 +300,8 @@ class HealthPage(unittest.TestCase):
         self.assertEqual(out["ws"], ["ok", "warn", "bad", "bad"])
         self.assertEqual(out["wa"], ["ok", "warn", "bad", "bad", "ok", "warn", "bad", "bad", "bad", "bad", "blind", "blind"])
         self.assertEqual(out["tg"], ["ok", "warn", "bad", "bad", "ok", "blind"])
-        self.assertEqual(out["prov"], ["ok", "blind", "ok"])
-        self.assertEqual(out["misc"], ["bad", "ok", "ok", "warn", "bad", "info", "ok", "blind", "blind"])
+        self.assertEqual(out["prov"], ["ok", "blind", "ok", "ok", "bad", "bad", "warn", "warn", "warn", "ok"])
+        self.assertEqual(out["misc"], ["bad", "ok", "ok", "warn", "bad", "warn", "warn", "info", "ok", "blind", "blind"])
         self.assertEqual(out["jarvis"], [["warn", "warn"], ["warn", "ok"], ["ink", "ink"], ["info", "info"], ["info", "info"], ["info", "info"], ["info", "info"]])
         # no green anywhere on the page: normal is quiet ink
         self.assertNotIn("var(--ok)", open(os.path.join(L.APP, "src/styles/health.css")).read())

@@ -119,7 +119,7 @@ function clusterLines(h: J | null, ai: J): Line[] {
   if (!h) return [ln("noh", 0, "blind", "no systems data yet")];
   const out: Line[] = [];
   for (const [i, x] of ((h.stops || []) as J[]).entries())
-    out.push(ln("stop" + i, 0, S.stop(), <>{x.name}: {x.tag || "requests failing"}{x.since ? `, since ${hhmm(Date.parse(x.since))}` : ""}</>));
+    out.push(ln("stop" + i, 0, S.stop(x), <>{x.name}: {x.tag || "requests failing"}{x.since ? `, since ${hhmm(Date.parse(x.since))}` : ""}</>));
   const cj = (h.cronjobs || {}) as J, late = (cj.late || []) as string[], failed = (cj.failed || []) as string[];
   const cjSt = S.cronjobs(late, failed);
   out.push(kv("cj", 0, cjSt, "CronJobs", late.length ? `${late.length} late` : failed.length ? `${failed.length} failed` : `${cj.n ?? "–"} on, ${cj.running ?? 0} running`));
@@ -195,10 +195,11 @@ function providerLines(h: J | null): Line[] {
       const nc = p.status === "not_connected";
       return [kv("p" + i, 0, S.provider(p), name, nc ? "not connected" : "can't read"), ...(p.error ? [sub("pe" + i, 1, String(p.error), undefined, S.provider(p))] : [])];
     }
+    const st = S.provider(p);
     const figs = (p.figs || []) as [string, string][];
-    if (!figs.length) return [kv("p" + i, 0, "ok", name, "–")];
+    if (!figs.length) return [kv("p" + i, 0, st, name, "–")];
     const [first, ...rest] = plain(figs[0][1]).split(", ");
-    const lines: Line[] = [kv("p" + i, 0, "ok", figs[0][0] === "balance" || figs[0][0] === "credit" ? name : `${name} ${figs[0][0]}`, <b>{first}</b>)];
+    const lines: Line[] = [kv("p" + i, 0, st, figs[0][0] === "balance" || figs[0][0] === "credit" ? name : `${name} ${figs[0][0]}`, <b>{first}</b>)];
     // the currency is named on the provider's line; its details give the figures alone
     const bare = (t: string) => (first.startsWith("USD ") ? t.replace(/USD /g, "") : t);
     const more = [...(rest.length ? [rest.join(", ")] : []), ...figs.slice(1).map(([l, v]) => `${l} ${plain(v)}`)].map(bare);

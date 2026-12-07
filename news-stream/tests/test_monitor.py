@@ -443,6 +443,20 @@ class StopsClearThemselves(unittest.TestCase):
         with unittest.mock.patch.object(monitor, "get", lambda *a, **k: {"data": [{"username": "yycstream", "traffic_available": 0}]}):
             self.assertEqual(self.ids(), {"iproyal"})
 
+    def test_provider_out_of_credit(self):
+        self.assertTrue(monitor.provider_out_of_credit({"id": "openrouter", "status": "ok", "credit_balance_usd": 0}))
+        self.assertTrue(monitor.provider_out_of_credit({"id": "openrouter", "status": "ok", "credit_balance_usd": -0.5}))
+        self.assertFalse(monitor.provider_out_of_credit({"id": "openrouter", "status": "ok", "credit_balance_usd": 12.3}))
+        self.assertFalse(monitor.provider_out_of_credit({"id": "openrouter", "status": "ok", "credit_balance_usd": None}))
+        self.assertTrue(monitor.provider_out_of_credit({"id": "tikhub", "status": "ok", "balance_usd": 0.0}))
+        self.assertTrue(monitor.provider_out_of_credit({"id": "anyapi", "status": "ok", "balance_usd": 0}))
+        self.assertTrue(monitor.provider_out_of_credit({"id": "capsolver", "status": "ok", "balance_usd": 0}))
+        self.assertTrue(monitor.provider_out_of_credit({"id": "2captcha", "status": "ok", "balance_usd": 0}))
+        self.assertTrue(monitor.provider_out_of_credit({"id": "iproyal", "status": "ok", "left_gb": 0}))
+        self.assertFalse(monitor.provider_out_of_credit({"id": "iproyal", "status": "ok", "left_gb": 2.5}))
+        self.assertFalse(monitor.provider_out_of_credit({"id": "tikhub", "status": "error", "balance_usd": 0}))
+        self.assertFalse(monitor.provider_out_of_credit({"id": "hetzner", "status": "ok"}))
+
 
 class Published(unittest.TestCase):
     """the snapshots go to Postgres (kv monitor:data), panel by panel; the page reads them there"""

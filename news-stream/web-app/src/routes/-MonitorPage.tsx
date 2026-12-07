@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { monitorQuery } from "../monitorData";
 import { monitorFlagsQuery } from "../proofData";
 import { dtEn } from "../lib/dates";
+import { provider as providerState, stop as stopState } from "../lib/healthStates";
 import { monoEmoji } from "../lib/monoEmoji";
 
 // ---- formatting (dates and times: lib/dates.ts, HKT, the site's formats) ----
@@ -74,7 +75,7 @@ function make(D: D, c: Ctx) {
   function stops() {
     const st = (D.stops || {}).providers || [];
     return (D.stops || {}).error ? `<p class="blind">can't read: ${esc(D.stops.error)}</p>` : st.map((s: D) =>
-      `<div class="stop" role="status"><b>${esc(s.name)}: ${stopLine(s)}</b><div class="small">${s.last_failed ? "last failed request " + ago(s.last_failed) + ", " : ""}${s.notified ? "Deyao told on Discord, " : ""}it said: ${esc(s.message || "")}</div></div>`).join("");
+      `<div class="stop${stopState(s) === "warn" ? " warn" : ""}" role="status"><b>${esc(s.name)}: ${stopLine(s)}</b><div class="small">${s.last_failed ? "last failed request " + ago(s.last_failed) + ", " : ""}${s.notified ? "Deyao told on Discord, " : ""}it said: ${esc(s.message || "")}</div></div>`).join("");
   }
 
   function tiles() {
@@ -93,7 +94,7 @@ function make(D: D, c: Ctx) {
       ["", "Sources failing", cn.failing == null ? "–" : `${cn.failing} / ${cn.total}`, `${cn.quiet || 0} quiet, last poll ${s.last_poll ? ago(s.last_poll) : "–"}`],
       [down ? "bad" : bad || deps ? "warn" : j.error ? "blind" : "", "Jobs failing or late", j.error ? "?" : bad, `${deps} deployment(s) not fully ready`],
       [(sc.awaiting || 0) > 100 ? "warn" : "", "Posts awaiting score", num(sc.awaiting), (sc.oldest_waiting ? "oldest " + ago(sc.oldest_waiting) : "live scoring queue") + (sc.first_run ? `, ${num(sc.first_run)} more from new sources' first reads (數據分析 only)` : "")],
-      [stopOf("openrouter") ? "bad" : "", "OpenRouter this month", or.status === "ok" ? usd(or.usage_month_usd) : "–", stopOf("openrouter") ? stopLine(stopOf("openrouter")) : or.status === "ok" ? `${usd(or.usage_today_usd)} today (UTC), key yyc-stream` : esc(or.error || or.needs || "")],
+      [stopOf("openrouter") || providerState(or) === "bad" ? "bad" : "", "OpenRouter this month", or.status === "ok" ? usd(or.usage_month_usd) : "–", stopOf("openrouter") ? stopLine(stopOf("openrouter")) : providerState(or) === "bad" ? "out of credit — USD 0.00 remaining" : or.status === "ok" ? `${usd(or.usage_today_usd)} today (UTC), key yyc-stream` : esc(or.error || or.needs || "")],
       ["", "Spent, last 24 h", w24 ? usd(w24.total_usd) : "–", `${w6 ? usd(w6.total_usd / 6, 4) + "/h over the last 6 h, " : ""}${usd(sp.total_mtd_usd)} this month`],
       [(p.fulltext || {}).waiting_recent_2d > 500 ? "warn" : "", "Full text waiting", num((p.fulltext || {}).waiting_recent_2d), `from the last 2 days, ${num((p.fulltext || {}).waiting_all)} in all`],
       [p.ai_limit && !(p.transcribe || {}).off ? "bad" : "", "Clips to transcribe", num((p.transcribe || {}).queued), (p.transcribe || {}).off ? "off: " + esc(p.transcribe.off) + ", they wait in the queue" : p.ai_limit ? "stopped: OpenRouter " + esc((stopOf("openrouter") || {}).tag || "requests failing") : `${num((p.transcribe || {}).minutes_24h)} min transcribed in 24 h, ${usd((p.transcribe || {}).usd_today, 4)} today`],
@@ -106,7 +107,13 @@ function make(D: D, c: Ctx) {
     if (b.error) return `<p class="blind">can't read: ${esc(b.error)}</p>`;
     return (b.providers || []).map((x: D) => {
       const stop = stopOf(x.id);
-      const head = (main?: string) => `<h3>${esc(x.name)} ${stop ? pill("bad", stop.tag) : x.status === "ok" ? pill("ok", "connected") : x.status === "error" ? pill("blind", "can't read") : pill("off", "not connected")}</h3>${stop ? `<p class="stop">${stopLine(stop)}</p>` : ""}${main || ""}`;
+      const st = stop ? stopState(stop) : providerState(x);
+      const creditPill = stop
+        ? pill(st === "bad" ? "bad" : "warn", stop.tag)
+        : st === "bad" || st === "warn"
+          ? pill(st, x.id === "iproyal" ? "out of traffic" : "out of credit")
+          : x.status === "ok" ? pill("ok", "connected") : x.status === "error" ? pill("blind", "can't read") : pill("off", "not connected");
+      const head = (main?: string) => `<h3>${esc(x.name)} ${creditPill}</h3>${stop ? `<p class="stop${st === "warn" ? " warn" : ""}">${stopLine(stop)}</p>` : ""}${main || ""}`;
       if (x.status === "not_connected") return `<div class="card">${head()}<div class="small muted">Needs: ${esc(x.needs)}</div></div>`;
       if (x.status === "error") return `<div class="card">${head()}<p class="blind">can't read: ${esc(x.error)}</p></div>`;
       let body = "";
@@ -433,7 +440,7 @@ function make(D: D, c: Ctx) {
       const sc = p.scoring || {}, hs = p.history_scoring || {}, ft = p.fulltext || {}, lim = p.ai_limit;
       const rep = p.replies || {}, soc = p.social || {}, db = p.database || {}, tr = p.transcribe || {}, pc = p.pictures || {};
       const arch = Object.entries(p.archive_backfill || {}) as [string, D][];
-      for (const [prov, x] of Object.entries(p.social_limit || {}) as [string, D][]) h += `<p class="err">${prov === "anyapi" ? "AnyAPI" : "TikHub"}: ${esc((stopOf(prov) || {}).tag || "requests failing")}, requests failing since ${when(x.since)}: its social search platforms bring in nothing new until the account is topped up (the hourly run tries again). It said: ${esc(x.message || "")}${x.notified ? ", Deyao told on Discord" : ""}</p>`;
+      for (const [prov, x] of Object.entries(p.social_limit || {}) as [string, D][]) h += `<p class="cau">${prov === "anyapi" ? "AnyAPI" : "TikHub"}: ${esc((stopOf(prov) || {}).tag || "requests failing")}, requests failing since ${when(x.since)}: its social search platforms bring in nothing new until the account is topped up (the hourly run tries again). It said: ${esc(x.message || "")}${x.notified ? ", Deyao told on Discord" : ""}</p>`;
       const w = p.watch || {};
       if (w.paused) h += `<p class="cau">Account watching reached its daily safety stop on ${esc(w.paused.day || "")} (since ${when(w.paused.since)}): ${usd((w.paused.spend || {}).total, 2)} of ${usd((w.paused.spend || {}).cap, 2)}. The watched accounts wait until 00:00 HKT and carry on by themselves; search and the other sources keep running.${w.paused.notified ? ", Deyao told on Discord" : ""}</p>`;
       if (lim) h += `<p class="err">OpenRouter ${esc((stopOf("openrouter") || {}).tag || "requests failing")} since ${when(lim.since)}: live scoring, history scoring and AI features are paused until the key's limit is raised or the account recharged (the app tries again every 10 minutes). OpenRouter said: ${esc(lim.message || "")}${lim.notified ? ", Deyao told on Discord" : ""}</p>`;

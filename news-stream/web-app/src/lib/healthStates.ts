@@ -63,10 +63,30 @@ export const budget = (b: J): St => (b.exhausted ? "bad" : "ok");
 export const errorsOver = (n: number): St => (n > 0 ? "warn" : "ok");
 
 // ---- providers ----
-/** a provider's figures: read → normal; the read failed → blind; never connected (no key, on purpose) → normal */
-export const provider = (p: J): St => (p.status === "ok" || p.status === "not_connected" ? "ok" : "blind");
-/** a provider stopped for credit or a limit (requests failing now) → lost */
-export const stop = (): St => "bad";
+/** providers whose credit exhaustion stops both YYC AI and Newswatch completely → lost (red) */
+export const CRITICAL_CREDIT_PROVIDERS = new Set(["openrouter"]);
+/** whether a connected provider's balance/traffic is exhausted (<= 0), for both full balances and health_slim entries */
+export function providerOutOfCredit(p: J): boolean {
+  if (!p || p.status !== "ok") return false;
+  if (typeof p.out_of_credit === "boolean") return p.out_of_credit;
+  const id = String(p.id || "");
+  if (id === "openrouter") return typeof p.credit_balance_usd === "number" && p.credit_balance_usd <= 0;
+  if (id === "iproyal") return typeof p.left_gb === "number" && p.left_gb <= 0;
+  if (id === "tikhub" || id === "anyapi" || id === "capsolver" || id === "2captcha") {
+    return typeof p.balance_usd === "number" && p.balance_usd <= 0;
+  }
+  return false;
+}
+/** credit-exhaustion or stop severity for a provider: OpenRouter → lost (red); all other providers → caution (amber) */
+export const creditSeverity = (id: unknown): St => (CRITICAL_CREDIT_PROVIDERS.has(String(id || "")) ? "bad" : "warn");
+/** a provider's figures: read & healthy → normal; out of credit → red (OpenRouter) or amber (others); read failed → blind; never connected (no key, on purpose) → normal */
+export function provider(p: J): St {
+  if (p.status === "not_connected") return "ok";
+  if (p.status !== "ok") return "blind";
+  return providerOutOfCredit(p) ? creditSeverity(p.id) : "ok";
+}
+/** a provider stopped for credit or a limit: OpenRouter stops both YYC AI and Newswatch → lost (red); others → caution (amber) */
+export const stop = (s?: J): St => creditSeverity(s?.id);
 
 // ---- hosts ----
 /** a sandbox host: booting → advisory; not answering with someone's sandbox on it, or the gateway (every sandbox's

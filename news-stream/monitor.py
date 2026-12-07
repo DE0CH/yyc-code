@@ -2671,6 +2671,27 @@ def _panel_value(name):
     return (hit[0], hit[1]) if hit else (None, {})
 
 
+def provider_out_of_credit(p):
+    """whether a connected credit/traffic provider currently reports zero (or negative) balance/traffic"""
+    if not isinstance(p, dict) or p.get("status") != "ok":
+        return False
+    i = p.get("id")
+    if i == "openrouter":
+        v = p.get("credit_balance_usd")
+    elif i == "iproyal":
+        v = p.get("left_gb")
+    elif i in ("tikhub", "anyapi", "capsolver", "2captcha"):
+        v = p.get("balance_usd")
+    else:
+        return False
+    if v is None:
+        return False
+    try:
+        return float(v) <= 0
+    except (TypeError, ValueError):
+        return False
+
+
 def health_slim():
     """the systems-health area: providers' balances (with source and age), stops, the news stream's Deployments and
     CronJobs, the cluster's nodes, Postgres (load, space, archiving: the database panel), the WiseSearch relay (the
@@ -2679,6 +2700,7 @@ def health_slim():
     bat, bal = _panel_value("balances")
     out["balances_at"] = bal.get("computed_at")
     out["providers"] = [{"id": p.get("id"), "name": p.get("name"), "status": p.get("status"), "figs": provider_line(p),
+                         "out_of_credit": provider_out_of_credit(p),
                          "source": p.get("source"), "error": p.get("error") or p.get("needs")}
                         for p in bal.get("providers") or []]
     _, stp = _panel_value("stops")
