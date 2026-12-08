@@ -9,4 +9,4 @@ resources:
 images:
   - name: yyc-feishu-index
     newName: ghcr.io/de0ch/yyc-feishu-index
-    newTag: '59fd11c605dc'
+    newTag: 'c409a98a4faf'
