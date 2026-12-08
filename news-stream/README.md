@@ -16,7 +16,7 @@ URLs and back behaviour are in NAVIGATION.md.
 
 - **Streams** (`streams.json`): CEHK (the Chief Executive and his office), HKIC (港投公司 and its portfolio), FSHK
   (Financial Secretary), SJHK (Secretary for Justice Paul Lam and his Department of Justice; Deyao, 2026-11-05), POL 政治花絮 (insider politics and political gossip; the 18 political columns, `col_*` sources in
-  sources_extra.py, are watched, but a post is judged by what it says, never by its column: Deyao, 2026-10-23), ECE 選委選舉, GALBOT 銀河通用 (one stream: Galbot 香港 / 內地 folded back in 2026-11-11, below), WFC 宏福苑 (the 大埔 宏福苑 fire of 26 Nov 2025 and everything after it, no end date; YYC's boss, 2026-10-14). Each has a `brief`, a short definition of its subject (what the scorer reads; no rules, no in/out lists: Deyao, 2026-10-23), optional
+  sources_extra.py, are watched, but a post is judged by what it says, never by its column: Deyao, 2026-10-23), ECE 選委選舉, GALBOT 銀河通用 (one stream: Galbot 香港 / 內地 folded back in 2026-11-11, below), BIOMAP 百圖生科 (AI life-science and bio-computing company; Deyao, 2026-12-08), WFC 宏福苑 (the 大埔 宏福苑 fire of 26 Nov 2025 and everything after it, no end date; YYC's boss, 2026-10-14). Each has a `brief`, a short definition of its subject (what the scorer reads; no rules, no in/out lists: Deyao, 2026-10-23), optional
   `categories` (CEHK), and its **search terms**: `news_queries` (Google News, and the social platforms unless
   `social_queries` is set), `news_queries_en` (Google News en-HK), `discuss_queries` (香港討論區) and
   `social_queries`. Search terms are only what is sent to

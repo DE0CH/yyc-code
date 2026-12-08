@@ -102,6 +102,23 @@
   ]
  },
  {
+  "id": "BIOMAP",
+  "telegram_chat": -1005615538150,
+  "whatsapp_group": "120363413144380435@g.us",
+  "name": "BioMap",
+  "title": "百圖生科 BioMap",
+  "brief": "BioMap (百圖生科 / 百图生科) is an AI life-science and bio-computing company founded by Robin Li (李彥宏) and Liu Wei (劉維) that builds biological foundation models (xTrimo) and the BioMap OS discovery platform; in Hong Kong it is a strategic partner of HKIC (港投公司) and runs BioMap InnoHub and the BioMap BioX accelerator.",
+  "news_queries_en": ["BioMap"],
+  "news_queries": [
+   "百圖生科",
+   "BioMap"
+  ],
+  "discuss_queries": [
+   "百圖生科",
+   "BioMap"
+  ]
+ },
+ {
   "id": "ECE",
   "telegram_chat": -1004297142530,
   "whatsapp_group": "120363432741309276@g.us",
