@@ -213,10 +213,12 @@ def linkedin_company(text):
         for g in (d.get("@graph") or [d]) if isinstance(d, dict) else []:
             if g.get("@type") != "SocialMediaPosting":
                 continue
-            body = (g.get("headline") or g.get("text") or "").strip()
-            first = next((ln.strip() for ln in body.splitlines() if ln.strip()), "")
+            headline = (g.get("headline") or "").strip()
+            body = (g.get("text") or "").strip()
+            first = next((ln.strip() for ln in (headline or body).splitlines() if ln.strip()), "")
             first = re.sub(r"^【(.*?)】.*$", r"\1", first) if first.startswith("【") else first
-            out.append({"title": first[:200], "url": g.get("mainEntityOfPage") or g.get("url", ""),
+            out.append({"title": first[:200], "text": body or headline,
+                        "url": g.get("mainEntityOfPage") or g.get("url", ""),
                         "time": g.get("datePublished", ""), "section": ""})
     return out
 
@@ -417,9 +419,11 @@ EXTRA = [
     ("imoney_paper", "iMoney 智富", "https://paper.hket.com/srap016/iMoney", imoney_listing, False),
     ("imoney_invest", "iMoney 智富 (HKET 投資頻道)", "https://invest.hket.com/instantnews.xml", hket_sitemap, False),
     ("mpweekly", "明週", "https://www.mpweekly.com/culture/feed", rss, False),
-    # government social
+    # government & portfolio company social
     # read by linkedin_read (sources.READERS): direct, then the ISP IP, then r.jina.ai over fresh yycstream exits
     ("fstb_linkedin", "財經事務及庫務局 LinkedIn", "https://www.linkedin.com/company/fstbhk", linkedin_company, False),
+    ("hkic_linkedin", "港投公司 HKIC LinkedIn", "https://www.linkedin.com/company/hong-kong-investment-corporation-limited", linkedin_company, False),
+    ("biomap_linkedin", "百圖生科 BioMap LinkedIn", "https://www.linkedin.com/company/biomap2023", linkedin_company, False),
     # political columns
     ("col_mp_emily", "明報·Emily", "https://news.mingpao.com/rss/pns/s00002.xml", rss_title(r"^【Emily】"), False),
     ("col_mp_wenfeng", "明報·聞風筆動", "https://news.mingpao.com/rss/pns/s00012.xml", rss_title(r"^聞風筆動"), False),
@@ -992,6 +996,8 @@ _s.EVERY.update({"oncc_daily": 3600, "mingpao_pns_sitemap": 3600,
 _s.HEAD_BYTES.update({"scmp_video": 60_000, "scmp_photos": 20_000})
 # 橙新聞 cuts its gzip responses short (IncompleteRead); uncompressed it answers in full
 _s.READERS["fstb_linkedin"] = linkedin_read
+_s.READERS["hkic_linkedin"] = linkedin_read
+_s.READERS["biomap_linkedin"] = linkedin_read
 
 
 def reuters_read(url):

@@ -8594,6 +8594,18 @@
  },
  {
   "group": "business",
+  "name": "百圖生科 BioMap",
+  "owner": "百圖生科 BioMap",
+  "role": "company / business figure",
+  "platform": "x",
+  "handle": "BiomapI",
+  "url": "https://x.com/BiomapI",
+  "why": "relevant to the BioMap and HKIC streams",
+  "evidence": "linked from biomap.com footer (X 'BioMap Inc.')",
+  "since": "2026-12-08"
+ },
+ {
+  "group": "business",
   "name": "Alibaba Group",
   "owner": "阿里巴巴 Alibaba",
   "role": "company / business figure",

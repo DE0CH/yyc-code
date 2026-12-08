@@ -50,10 +50,24 @@ class LinkedInRead(unittest.TestCase):
         return mock.patch.object(cr, "get", g)
 
     def test_spec_is_the_page_itself(self):
-        sp = self.spec()
-        self.assertEqual(sp[2], "https://www.linkedin.com/company/fstbhk")
-        self.assertFalse(sp[4])
-        self.assertFalse(sources.escalates(sp))  # its own routes, never the generic yycstream retry
+        for sid, url in (
+            ("fstb_linkedin", "https://www.linkedin.com/company/fstbhk"),
+            ("hkic_linkedin", "https://www.linkedin.com/company/hong-kong-investment-corporation-limited"),
+            ("biomap_linkedin", "https://www.linkedin.com/company/biomap2023"),
+        ):
+            sp = next(s for s in sources_extra.EXTRA if s[0] == sid)
+            self.assertEqual(sp[2], url)
+            self.assertFalse(sp[4])
+            self.assertFalse(sources.escalates(sp))  # its own routes, never the generic yycstream retry
+            self.assertEqual(sources.EVERY[sid], 3600)
+
+    def test_linkedin_company_keeps_full_text(self):
+        page = ('<script type="application/ld+json">{"@type":"SocialMediaPosting","headline":"",'
+                '"text":"Summit 2026\\n\\nFull post body about BioMap.",'
+                '"url":"https://www.linkedin.com/posts/biomap2023_x","datePublished":"2026-12-05T13:50:54Z"}</script>')
+        rows = sources_extra.linkedin_company(page)
+        self.assertEqual(rows[0]["title"], "Summit 2026")
+        self.assertEqual(rows[0]["text"], "Summit 2026\n\nFull post body about BioMap.")
 
     def test_direct_first(self):
         with self.get([R(200, PAGE)]):

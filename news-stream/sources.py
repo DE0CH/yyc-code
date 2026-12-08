@@ -1114,7 +1114,7 @@ def extras(sid, it, source=None):
 
 # sources fetched less often than every poll (seconds): the daily paper's pages change once a day, and the proxied
 # ones cost per GB
-EVERY = {"fstb_linkedin": 3600, "hkej_daily_headline": 1800, "hkej_daily_hknews": 1800, "hkej_daily_commentary": 1800, "hkej_daily_finnews": 1800,
+EVERY = {"fstb_linkedin": 3600, "hkic_linkedin": 3600, "biomap_linkedin": 3600, "hkej_daily_headline": 1800, "hkej_daily_hknews": 1800, "hkej_daily_commentary": 1800, "hkej_daily_finnews": 1800,
          "hkej_instant": 600}
 _last = {}
 EVERY_SLACK = 60  # a poll this much short of EVERY counts as due (polls start ~300 s apart: EVERY 900 was every 4th poll)
