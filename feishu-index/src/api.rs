@@ -8,13 +8,14 @@
 use crate::embed::Embedder;
 use crate::feishu::{Feishu, ForwardedBody};
 use crate::search::{Mode, search};
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, OriginalUri, Path, Query, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post, put};
 use axum::{Json, Router};
+use futures_util::StreamExt as _;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -46,9 +47,9 @@ pub fn router(state: AppState) -> Router {
         .route("/docs", post(doc_create))
         .route("/docs/{id}", put(doc_replace))
         .route("/docs/{id}/append", post(doc_append))
-        .route("/upload", post(upload))
         .route("/feishu/{*path}", any(passthrough))
         .layer(DefaultBodyLimit::max(MAX_BODY))
+        .route("/upload", post(upload).layer(DefaultBodyLimit::disable()))
         .layer(middleware::from_fn_with_state(state.clone(), bearer));
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
@@ -222,16 +223,123 @@ async fn upload(
     State(s): State<AppState>,
     Query(q): Query<UploadQ>,
     headers: HeaderMap,
-    body: Bytes,
+    body: Body,
 ) -> Response {
     let folder = q.folder.as_deref().unwrap_or(&s.folder);
+    let single_max = s.feishu.single_upload_max();
+    let declared_len = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok());
+
+    if let Some(total) = declared_len
+        && total > single_max
+    {
+        tracing::info!(
+            conversation = conversation(&headers),
+            folder,
+            bytes = total,
+            mode = "chunked",
+            "upload"
+        );
+        let prepared = match s.feishu.upload_prepare(folder, &q.name, total).await {
+            Ok(p) => p,
+            Err(e) => return feishu_err(e),
+        };
+        let block_size = prepared.block_size;
+        let mut buf: Vec<u8> = Vec::with_capacity(block_size.min(4 * 1024 * 1024));
+        let mut seq: u32 = 0;
+        let mut received: u64 = 0;
+        let mut stream = body.into_data_stream();
+        while let Some(item) = stream.next().await {
+            let chunk = match item {
+                Ok(c) => c,
+                Err(e) => {
+                    return refuse(StatusCode::BAD_REQUEST, format!("upload body error: {e}"));
+                }
+            };
+            received = received.saturating_add(chunk.len() as u64);
+            if received > total {
+                return refuse(
+                    StatusCode::BAD_REQUEST,
+                    "upload body exceeded Content-Length",
+                );
+            }
+            let mut slice = chunk.as_ref();
+            while !slice.is_empty() {
+                let need = block_size - buf.len();
+                let take = need.min(slice.len());
+                buf.extend_from_slice(&slice[..take]);
+                slice = &slice[take..];
+                if buf.len() == block_size {
+                    let part = std::mem::replace(&mut buf, Vec::with_capacity(block_size));
+                    if let Err(e) = s.feishu.upload_part(&prepared.upload_id, seq, part).await {
+                        return feishu_err(e);
+                    }
+                    seq += 1;
+                }
+            }
+        }
+        if received != total {
+            return refuse(
+                StatusCode::BAD_REQUEST,
+                format!("upload body truncated: received {received} of {total} bytes"),
+            );
+        }
+        if !buf.is_empty() {
+            if let Err(e) = s.feishu.upload_part(&prepared.upload_id, seq, buf).await {
+                return feishu_err(e);
+            }
+            seq += 1;
+        }
+        if seq != prepared.block_num {
+            return refuse(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!(
+                    "part count mismatch: sent {seq}, expected {}",
+                    prepared.block_num
+                ),
+            );
+        }
+        return match s
+            .feishu
+            .upload_finish(&prepared.upload_id, prepared.block_num)
+            .await
+        {
+            Ok(t) => Json(json!({"file_token": t, "folder": folder})).into_response(),
+            Err(e) => feishu_err(e),
+        };
+    }
+
+    // Small file (<= 20 MB) or no Content-Length header: buffer up to single_max and use upload_all.
+    let mut bytes = Vec::with_capacity(
+        declared_len
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0)
+            .min(4 * 1024 * 1024),
+    );
+    let mut stream = body.into_data_stream();
+    while let Some(item) = stream.next().await {
+        let chunk = match item {
+            Ok(c) => c,
+            Err(e) => return refuse(StatusCode::BAD_REQUEST, format!("upload body error: {e}")),
+        };
+        if (bytes.len() as u64).saturating_add(chunk.len() as u64) > single_max {
+            return refuse(
+                StatusCode::LENGTH_REQUIRED,
+                "Content-Length header is required for uploads over 20 MB",
+            );
+        }
+        bytes.extend_from_slice(&chunk);
+    }
     tracing::info!(
         conversation = conversation(&headers),
         folder,
-        bytes = body.len(),
+        bytes = bytes.len(),
+        mode = "single",
         "upload"
     );
-    match s.feishu.upload(folder, &q.name, body.to_vec()).await {
+    match s.feishu.upload(folder, &q.name, bytes).await {
         Ok(t) => Json(json!({"file_token": t, "folder": folder})).into_response(),
         Err(e) => feishu_err(e),
     }

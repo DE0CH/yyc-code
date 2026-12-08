@@ -18,6 +18,8 @@ struct Mock {
     calls: Vec<(String, String, String, String, Value)>,
     /// the last upload: its text fields, its file part
     upload: Option<Upload>,
+    /// multipart upload parts received via /open-apis/drive/v1/files/upload_part
+    parts: Vec<Upload>,
     children: usize,
     /// holds back the second piece of the big file until a test lets it go
     gate: Arc<tokio::sync::Notify>,
@@ -73,6 +75,13 @@ async fn record(
     } else if path.ends_with("/children/batch_delete") {
         m.children = 0;
         json!({})
+    } else if path == "/open-apis/drive/v1/files/upload_prepare" {
+        let size = b["size"].as_u64().unwrap();
+        let block_size = 400u64;
+        let block_num = size.div_ceil(block_size);
+        json!({"upload_id": "up-1", "block_size": block_size, "block_num": block_num})
+    } else if path == "/open-apis/drive/v1/files/upload_finish" {
+        json!({"file_token": "boxBIG"})
     } else if path == "/open-apis/sheets/v2/spreadsheets/sh1/values" {
         return (
             StatusCode::BAD_REQUEST,
@@ -114,6 +123,23 @@ async fn mock() -> (S, String) {
             }),
         )
         .route(
+            "/open-apis/drive/v1/files/upload_part",
+            post(|State(s): State<S>, mut mp: Multipart| async move {
+                let mut fields = Vec::new();
+                let mut file = Vec::new();
+                while let Some(f) = mp.next_field().await.unwrap() {
+                    let name = f.name().unwrap().to_string();
+                    if name == "file" {
+                        file = f.bytes().await.unwrap().to_vec();
+                    } else {
+                        fields.push((name, f.text().await.unwrap()));
+                    }
+                }
+                s.lock().unwrap().parts.push((fields, file));
+                ok(json!({}))
+            }),
+        )
+        .route(
             "/open-apis/drive/v1/files/big/download",
             axum::routing::get(|State(s): State<S>| async move {
                 // the first piece at once, the rest only when the test lets it go
@@ -148,13 +174,21 @@ async fn mock() -> (S, String) {
 
 /// The API on a local port, in front of the mock.
 async fn serve() -> (S, String, reqwest::Client) {
+    serve_with_single_upload_max(None).await
+}
+
+async fn serve_with_single_upload_max(limit: Option<u64>) -> (S, String, reqwest::Client) {
     let (s, base) = mock().await;
+    let mut feishu = Feishu::new(&base, "cli_test", "secret");
+    if let Some(n) = limit {
+        feishu = feishu.with_single_upload_max(n);
+    }
     let state = api::AppState {
         pool: sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://nobody@127.0.0.1:1/none")
             .unwrap(),
         embedder: Arc::new(Embedder::new(&base, "k", "test/embed")),
-        feishu: Arc::new(Feishu::new(&base, "cli_test", "secret")),
+        feishu: Arc::new(feishu),
         folder: "root".into(),
         api_token: "pair".into(),
     };
@@ -432,4 +466,98 @@ async fn a_download_over_the_limit_is_refused_before_it_is_read() {
         e.to_string(),
         format!("{} bytes, over the {PIECE}-byte limit", 2 * PIECE)
     );
+}
+
+#[tokio::test]
+async fn a_large_upload_streams_through_feishus_multipart_api() {
+    let (s, api, c) = serve_with_single_upload_max(Some(1000)).await;
+    let payload: Vec<u8> = (0..1050u32).map(|i| ((i * 31 + 7) % 251) as u8).collect();
+    let r = c
+        .post(format!("{api}/v1/upload?name=clip.mp4&folder=fd2"))
+        .bearer_auth("pair")
+        .body(payload.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.json::<Value>().await.unwrap()["file_token"], "boxBIG");
+
+    let m = s.lock().unwrap();
+    assert!(m.upload.is_none(), "upload_all should not be called");
+
+    let prep = m
+        .calls
+        .iter()
+        .find(|c| c.1 == "/open-apis/drive/v1/files/upload_prepare")
+        .expect("upload_prepare called");
+    assert_eq!(prep.4["file_name"], "clip.mp4");
+    assert_eq!(prep.4["parent_type"], "explorer");
+    assert_eq!(prep.4["parent_node"], "fd2");
+    assert_eq!(prep.4["size"], 1050);
+
+    assert_eq!(
+        m.parts.len(),
+        3,
+        "1050 bytes / 400 byte block_size = 3 parts"
+    );
+    let mut reassembled = Vec::new();
+    for (idx, (fields, data)) in m.parts.iter().enumerate() {
+        let get = |k: &str| fields.iter().find(|f| f.0 == k).map(|f| f.1.as_str());
+        assert_eq!(get("upload_id"), Some("up-1"));
+        assert_eq!(get("seq"), Some(idx.to_string().as_str()));
+        assert_eq!(get("size"), Some(data.len().to_string().as_str()));
+        assert_eq!(
+            get("checksum"),
+            Some(feishu_index::feishu::adler32(data).to_string().as_str())
+        );
+        reassembled.extend_from_slice(data);
+    }
+    assert_eq!(reassembled, payload);
+
+    let fin = m
+        .calls
+        .iter()
+        .find(|c| c.1 == "/open-apis/drive/v1/files/upload_finish")
+        .expect("upload_finish called");
+    assert_eq!(fin.4["upload_id"], "up-1");
+    assert_eq!(fin.4["block_num"], 3);
+}
+
+#[tokio::test]
+async fn a_large_upload_without_content_length_answers_411() {
+    let (s, api, c) = serve_with_single_upload_max(Some(1000)).await;
+    let stream = futures_util::stream::iter(vec![
+        Ok::<_, std::io::Error>(Bytes::from(vec![1u8; 600])),
+        Ok::<_, std::io::Error>(Bytes::from(vec![2u8; 600])),
+    ]);
+    let r = c
+        .post(format!("{api}/v1/upload?name=streamed.bin"))
+        .bearer_auth("pair")
+        .body(reqwest::Body::wrap_stream(stream))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 411);
+    assert!(s.lock().unwrap().upload.is_none());
+    assert!(s.lock().unwrap().parts.is_empty());
+}
+
+#[tokio::test]
+async fn a_small_upload_without_content_length_still_works() {
+    let (s, api, c) = serve_with_single_upload_max(Some(1000)).await;
+    let stream = futures_util::stream::iter(vec![
+        Ok::<_, std::io::Error>(Bytes::from_static(b"hello ")),
+        Ok::<_, std::io::Error>(Bytes::from_static(b"world")),
+    ]);
+    let r = c
+        .post(format!("{api}/v1/upload?name=note.txt"))
+        .bearer_auth("pair")
+        .body(reqwest::Body::wrap_stream(stream))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.json::<Value>().await.unwrap()["file_token"], "boxNEW");
+    let m = s.lock().unwrap();
+    assert_eq!(m.upload.as_ref().unwrap().1, b"hello world");
 }

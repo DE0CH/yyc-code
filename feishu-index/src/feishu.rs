@@ -14,9 +14,21 @@ use tokio::sync::Mutex;
 
 const PACE: Duration = Duration::from_millis(220);
 const RATE_LIMITED: i64 = 99991400;
+/// Drive API transient retryable error (5 QPS / concurrent upload limit).
+const DRIVE_RETRYABLE: i64 = 1061045;
 const BAD_TOKEN: [i64; 4] = [99991661, 99991663, 99991664, 99991668];
+/// Feishu's single-shot `upload_all` cap (20 MB decimal); larger files stream via `upload_prepare`/`upload_part`/`upload_finish`.
+pub const SINGLE_UPLOAD_MAX: u64 = 20_000_000;
 /// Rows read per Sheets values request.
 const SHEET_ROWS: u32 = 2000;
+
+/// Metadata returned by `drive/v1/files/upload_prepare`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreparedUpload {
+    pub upload_id: String,
+    pub block_size: usize,
+    pub block_num: u32,
+}
 
 pub struct Feishu {
     http: reqwest::Client,
@@ -25,6 +37,7 @@ pub struct Feishu {
     base: String,
     app_id: String,
     app_secret: String,
+    single_upload_max: u64,
     token: Mutex<Option<(String, Instant)>>,
     last: Mutex<Instant>,
 }
@@ -136,9 +149,21 @@ impl Feishu {
             base: base.trim_end_matches('/').to_string(),
             app_id: app_id.into(),
             app_secret: app_secret.into(),
+            single_upload_max: SINGLE_UPLOAD_MAX,
             token: Mutex::new(None),
             last: Mutex::new(Instant::now() - PACE),
         }
+    }
+
+    /// Overrides the single-shot vs chunked upload switchover threshold (for tests).
+    pub fn with_single_upload_max(mut self, max: u64) -> Self {
+        self.single_upload_max = max;
+        self
+    }
+
+    /// Files up to this byte size use `upload_all`; larger files stream through `upload_prepare`/`upload_part`/`upload_finish`.
+    pub fn single_upload_max(&self) -> u64 {
+        self.single_upload_max
     }
 
     async fn pace(&self) {
@@ -254,7 +279,10 @@ impl Feishu {
                 self.token(true).await?;
                 continue;
             }
-            if (status.as_u16() == 429 || code == RATE_LIMITED || status.is_server_error())
+            if (status.as_u16() == 429
+                || code == RATE_LIMITED
+                || code == DRIVE_RETRYABLE
+                || status.is_server_error())
                 && attempt < 6
             {
                 tokio::time::sleep(Duration::from_secs(2u64.pow(attempt))).await;
@@ -478,6 +506,122 @@ impl Feishu {
         }
     }
 
+    /// Starts a chunked Feishu Drive upload (`drive/v1/files/upload_prepare`).
+    pub async fn upload_prepare(
+        &self,
+        folder: &str,
+        name: &str,
+        size: u64,
+    ) -> Result<PreparedUpload> {
+        let d = self
+            .post(
+                "/open-apis/drive/v1/files/upload_prepare",
+                &[],
+                json!({
+                    "file_name": name,
+                    "parent_type": "explorer",
+                    "parent_node": folder,
+                    "size": size,
+                }),
+            )
+            .await?;
+        let upload_id = d["upload_id"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .context("upload_prepare returned no upload_id")?
+            .to_string();
+        let block_size = d["block_size"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|&n| n > 0)
+            .unwrap_or(4 * 1024 * 1024);
+        let block_num = d["block_num"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|&n| n > 0)
+            .context("upload_prepare returned no block_num")?;
+        Ok(PreparedUpload {
+            upload_id,
+            block_size,
+            block_num,
+        })
+    }
+
+    /// Uploads one sequential part (`seq` 0-based) of a chunked Feishu Drive upload (`drive/v1/files/upload_part`).
+    pub async fn upload_part(&self, upload_id: &str, seq: u32, bytes: Vec<u8>) -> Result<()> {
+        let mut refreshed = false;
+        let checksum = adler32(&bytes).to_string();
+        for attempt in 0..7u32 {
+            let tok = self.token(false).await?;
+            self.pace().await;
+            let form = reqwest::multipart::Form::new()
+                .text("upload_id", upload_id.to_string())
+                .text("seq", seq.to_string())
+                .text("size", bytes.len().to_string())
+                .text("checksum", checksum.clone())
+                .part(
+                    "file",
+                    reqwest::multipart::Part::bytes(bytes.clone()).file_name(format!("part-{seq}")),
+                );
+            let resp = self
+                .http
+                .post(format!(
+                    "{}/open-apis/drive/v1/files/upload_part",
+                    self.base
+                ))
+                .bearer_auth(&tok)
+                .multipart(form)
+                .send()
+                .await?;
+            let status = resp.status();
+            let raw = resp.bytes().await?;
+            let v: Value = serde_json::from_slice(&raw)
+                .unwrap_or_else(|_| json!({"code": -1, "msg": format!("HTTP {status}")}));
+            let code = v["code"].as_i64().unwrap_or(-1);
+            if code == 0 && status.is_success() {
+                return Ok(());
+            }
+            if BAD_TOKEN.contains(&code) && !refreshed {
+                refreshed = true;
+                self.token(true).await?;
+                continue;
+            }
+            if (status.as_u16() == 429
+                || code == RATE_LIMITED
+                || code == DRIVE_RETRYABLE
+                || status.is_server_error())
+                && attempt < 6
+            {
+                tokio::time::sleep(Duration::from_secs(2u64.pow(attempt))).await;
+                continue;
+            }
+            return Err(ApiError {
+                code,
+                msg: v["msg"].as_str().unwrap_or("").to_string(),
+            })
+            .with_context(|| format!("upload_part seq={seq}"));
+        }
+        bail!("upload_part seq={seq}: retries exhausted")
+    }
+
+    /// Finishes a chunked Feishu Drive upload (`drive/v1/files/upload_finish`); returns its `file_token`.
+    pub async fn upload_finish(&self, upload_id: &str, block_num: u32) -> Result<String> {
+        let d = self
+            .post(
+                "/open-apis/drive/v1/files/upload_finish",
+                &[],
+                json!({
+                    "upload_id": upload_id,
+                    "block_num": block_num,
+                }),
+            )
+            .await?;
+        Ok(d["file_token"]
+            .as_str()
+            .context("upload_finish returned no file_token")?
+            .to_string())
+    }
+
     /// The items of a folder (one level), every page.
     pub async fn list_folder(&self, folder: &str) -> Result<Vec<FileMeta>> {
         let mut out = Vec::new();
@@ -686,6 +830,17 @@ impl Feishu {
     }
 }
 
+/// RFC 1950 Adler-32 checksum (used by Feishu's `drive/v1/files/upload_part`).
+pub fn adler32(data: &[u8]) -> u32 {
+    const MOD: u32 = 65521;
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in data {
+        a = (a + u32::from(byte)) % MOD;
+        b = (b + a) % MOD;
+    }
+    (b << 16) | a
+}
+
 /// 1 -> A, 26 -> Z, 27 -> AA.
 pub fn col_letters(mut n: u32) -> String {
     let mut s = Vec::new();
@@ -708,5 +863,12 @@ mod tests {
         assert_eq!(col_letters(27), "AA");
         assert_eq!(col_letters(702), "ZZ");
         assert_eq!(col_letters(703), "AAA");
+    }
+
+    #[test]
+    fn adler32_vectors() {
+        assert_eq!(adler32(b""), 1);
+        assert_eq!(adler32(b"Wikipedia"), 0x11e6_0398);
+        assert_eq!(adler32(b"a"), 0x0062_0062);
     }
 }

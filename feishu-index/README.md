@@ -49,7 +49,7 @@ Deyao, 2026-11-11, 2026-11-12, 2026-11-16).
 | `GET /v1/status` | the shared folder's token, which pod indexes, counts by status, the last 10 scans |
 | `POST /v1/docs` `{title, markdown, folder?}` | a new Doc with the markdown as its body (Feishu converts it); `folder` defaults to the shared folder |
 | `POST /v1/docs/{id}/append` `{markdown}`, `PUT /v1/docs/{id}` `{markdown}` | add to the end of a Doc; replace its body |
-| `POST /v1/upload?name=…&folder=…` (the bytes as the body, at most 20 MB) | a file into a folder |
+| `POST /v1/upload?name=…&folder=…` (the bytes as the body; `Content-Length` required above 20 MB) | a file into a folder (≤ 20 MB via `upload_all`; > 20 MB streamed in 4 MB chunks via `upload_prepare`/`upload_part`/`upload_finish`, up to Feishu's tenant edition cap) |
 | `ANY /v1/feishu/open-apis/…` | the request passed on to Feishu as the app, the answer returned as it is: Drive, Docs, Sheets and Base only (`drive`, `docx`, `doc`, `sheets`, `bitable`); sharing, ownership and subscriptions refused (403) |
 
 The passthrough is how a caller creates folders, Sheets and Bases, writes cells and records, downloads, moves and
