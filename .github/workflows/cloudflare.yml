@@ -10,6 +10,7 @@ on:
   push:  # every branch (the gate merges a branch when this is green); main alone applies (a branch plans)
     paths:
       - news-stream/deploy/cloudflare/tofu/**
+      - news-stream/deploy/clusters/talos/apps/sealed/yyc-catalogue.yaml
       - .github/workflows/cloudflare.yml
   schedule:
     - cron: "*/30 * * * *"
