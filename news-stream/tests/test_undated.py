@@ -326,9 +326,11 @@ class B_Flow(unittest.TestCase):
         """existing undated and future-dated posts get the date their page states; nothing is re-scored, re-filed or
         re-sent"""
         start_sending()
+        future_day = (NOW + timedelta(days=30)).strftime("%Y-%m-%d")
         with corpus.db() as c:  # rows as the old code left them
             c.execute("UPDATE posts SET published=NULL WHERE url='https://news.test/0'")
-            c.execute("UPDATE posts SET published='2026-12-10T00:00+08:00', day='2026-12-10' WHERE url='https://col.test/0'")
+            c.execute("UPDATE posts SET published=%s, day=%s WHERE url='https://col.test/0'",
+                      (f"{future_day}T00:00+08:00", future_day))
         p0, p1 = pid("https://news.test/0"), pid("https://col.test/0")
         scored = {r[0]: r[1] for r in corpus.db().execute("SELECT post_id, hash FROM scored")}
         n_items = corpus.db().execute("SELECT count(*) FROM stream_items").fetchone()[0]
