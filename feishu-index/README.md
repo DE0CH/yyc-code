@@ -15,8 +15,8 @@ Deyao, 2026-11-11, 2026-11-12, 2026-11-16).
   question 4). This is the expected behaviour (Deyao, 2026-11-16): the whole organisation includes the bot. The app
   cannot search or list other people's spaces, so outside the folder it needs the file's or folder's link. Why it
   reaches an item: `GET drive/v1/permissions/{token}/public?type=file|docx|…` (`link_share_entity`; a folder is not
-  taken, ask a file inside) and `…/members/auth?type=&action=view|edit|…`. Scopes: Drive, Docs, Sheets, Base (read and
-  write).
+  taken, ask a file inside) and `…/members/auth?type=&action=view|edit|…`. Scopes: Drive, Docs, Sheets, Base, Board
+  (read and write), and Wiki (read).
 - **Scan:** every `SCAN_SECONDS` (60) the indexer walks the whole folder tree (`GET /open-apis/drive/v1/files`) and
   re-indexes each item whose `modified_time` or path changed (or `INDEX_VERSION`); items gone from the walk are deleted
   with their chunks. A walk that fails part-way deletes nothing. A file that fails is recorded (`files.status = error`)
@@ -50,7 +50,7 @@ Deyao, 2026-11-11, 2026-11-12, 2026-11-16).
 | `POST /v1/docs` `{title, markdown, folder?}` | a new Doc with the markdown as its body (Feishu converts it); `folder` defaults to the shared folder |
 | `POST /v1/docs/{id}/append` `{markdown}`, `PUT /v1/docs/{id}` `{markdown}` | add to the end of a Doc; replace its body |
 | `POST /v1/upload?name=…&folder=…` (the bytes as the body; `Content-Length` required above 20 MB) | a file into a folder (≤ 20 MB via `upload_all`; > 20 MB streamed in 4 MB chunks via `upload_prepare`/`upload_part`/`upload_finish`, up to Feishu's tenant edition cap) |
-| `ANY /v1/feishu/open-apis/…` | the request passed on to Feishu as the app, the answer returned as it is: Drive, Docs, Sheets and Base only (`drive`, `docx`, `doc`, `sheets`, `bitable`); sharing, ownership and subscriptions refused (403) |
+| `ANY /v1/feishu/open-apis/…` | the request passed on to Feishu as the app, the answer returned as it is: Drive, Docs, Sheets, Base, Board and Wiki only (`drive`, `docx`, `doc`, `sheets`, `bitable`, `board`, `wiki`); sharing, members, settings, ownership and subscriptions refused (403) |
 
 The passthrough is how a caller creates folders, Sheets and Bases, writes cells and records, downloads, moves and
 deletes. It takes any file or folder token, in the shared folder or not: Feishu decides whether the app may (Feishu

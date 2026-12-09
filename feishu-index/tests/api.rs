@@ -289,6 +289,83 @@ async fn passthrough_refuses_what_is_not_file_work() {
 }
 
 #[tokio::test]
+async fn passthrough_allows_board_and_wiki_and_refuses_wiki_members_and_settings() {
+    let (s, api, c) = serve().await;
+
+    // Board: create via plantuml/mermaid, read nodes, download image
+    let r = c
+        .post(format!(
+            "{api}/v1/feishu/open-apis/board/v1/whiteboards/wb1/nodes/plantuml"
+        ))
+        .bearer_auth("pair")
+        .json(&json!({"plant_uml_code": "graph TD\nA-->B", "syntax_type": 2, "style_type": 1}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.json::<Value>().await.unwrap()["code"], 0);
+
+    for (path, expected_path, expected_query) in [
+        (
+            "open-apis/board/v1/whiteboards/wb1/nodes",
+            "/open-apis/board/v1/whiteboards/wb1/nodes",
+            "",
+        ),
+        (
+            "open-apis/board/v1/whiteboards/wb1/download_as_image",
+            "/open-apis/board/v1/whiteboards/wb1/download_as_image",
+            "",
+        ),
+        (
+            "open-apis/wiki/v2/spaces/get_node?token=wk1",
+            "/open-apis/wiki/v2/spaces/get_node",
+            "token=wk1",
+        ),
+        (
+            "open-apis/wiki/v2/spaces/sp1/nodes?page_size=50",
+            "/open-apis/wiki/v2/spaces/sp1/nodes",
+            "page_size=50",
+        ),
+    ] {
+        let r = c
+            .get(format!("{api}/v1/feishu/{path}"))
+            .bearer_auth("pair")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200, "{path}");
+        let m = s.lock().unwrap();
+        let (method, got_path, got_query, _, _) = m.calls.last().unwrap();
+        assert_eq!(method, "GET");
+        assert_eq!(got_path, expected_path);
+        assert_eq!(got_query, expected_query);
+    }
+
+    let before = s.lock().unwrap().calls.len();
+    for path in [
+        "open-apis/wiki/v2/spaces/sp1/members",
+        "open-apis/wiki/v2/spaces/sp1/setting",
+        "open-apis/bitable/v1/apps/bt1/roles/r1/members",
+    ] {
+        let r = c
+            .post(format!("{api}/v1/feishu/{path}"))
+            .bearer_auth("pair")
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 403, "{path}");
+        let v: Value = r.json().await.unwrap();
+        assert!(v["error"].as_str().unwrap().contains("not allowed"), "{v}");
+    }
+    assert_eq!(
+        s.lock().unwrap().calls.len(),
+        before,
+        "refused wiki/member/setting paths never reached Feishu"
+    );
+}
+
+#[tokio::test]
 async fn a_doc_is_made_from_markdown_then_appended_and_replaced() {
     let (s, api, c) = serve().await;
     let r = c
