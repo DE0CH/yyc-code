@@ -2,8 +2,8 @@
 //! the bearer token `API_TOKEN` (a caller is admitted by name: README "Callers").
 //!
 //! Read: search, files, status (from the index). Write: Docs from markdown, uploads, and `/v1/feishu/open-apis/…`,
-//! which passes a request on to Feishu as the app for the file APIs only (Drive, Docs, Sheets, Base), never sharing,
-//! messaging or anything else.
+//! which passes a request on to Feishu as the app for the document APIs only (Drive, Docs, Sheets, Base, Board,
+//! Wiki), never sharing, members, settings, messaging or anything else.
 
 use crate::embed::Embedder;
 use crate::feishu::{Feishu, ForwardedBody};
@@ -24,9 +24,18 @@ use std::sync::Arc;
 /// Feishu's `upload_all` takes at most 20 MB.
 const MAX_BODY: usize = 20 * 1024 * 1024;
 /// The Feishu API families the passthrough serves.
-const FAMILIES: [&str; 5] = ["drive", "docx", "doc", "sheets", "bitable"];
-/// Never passed on, whatever the family: sharing and ownership, event subscriptions.
-const REFUSED: [&str; 4] = ["permission", "subscribe", "public", "transfer"];
+const FAMILIES: [&str; 7] = [
+    "drive", "docx", "doc", "sheets", "bitable", "board", "wiki",
+];
+/// Never passed on, whatever the family: sharing, members, space settings, ownership, event subscriptions.
+const REFUSED: [&str; 6] = [
+    "permission",
+    "subscribe",
+    "public",
+    "transfer",
+    "member",
+    "setting",
+];
 
 #[derive(Clone)]
 pub struct AppState {
@@ -106,7 +115,7 @@ async fn passthrough(
     if !allowed(&path) {
         return refuse(
             StatusCode::FORBIDDEN,
-            "not allowed: only Feishu's Drive, Docs, Sheets and Base APIs (open-apis/drive|docx|doc|sheets|bitable/…), and never sharing, ownership or subscriptions",
+            "not allowed: only Feishu's Drive, Docs, Sheets, Base, Board and Wiki APIs (open-apis/drive|docx|doc|sheets|bitable|board|wiki/…), and never sharing, members, settings, ownership or subscriptions",
         );
     }
     // the path as it was sent (still encoded) after /v1/feishu, with the query
