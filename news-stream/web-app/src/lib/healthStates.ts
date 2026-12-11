@@ -33,8 +33,13 @@ export const SERVES_NOBODY = new Set(["monitor"]);
 export const deploymentLost = (x: string) => / 0\/\d+$/.test(x) && !SERVES_NOBODY.has(x.split(" ")[0]);
 /** news-stream Deployments short of pods ("name 1/2"): one lost → lost; else any short → caution */
 export const deployments = (short: string[]): St => (short.some(deploymentLost) ? "bad" : short.length ? "warn" : "ok");
-/** CronJobs: no success for three of its intervals ("late") → lost; one failed run (it runs again) → caution */
-export const cronjobs = (late: string[], failed: string[]): St => (late.length ? "bad" : failed.length ? "warn" : "ok");
+/** CronJobs: overdue ("late") alone or a single failed run → caution (amber, Deyao 2026-12-09); a job that is both
+ * overdue and failing (repeated failure with no recent success) → lost (red) */
+export const cronjobs = (late: string[], failed: string[]): St => {
+  const failedSet = new Set(failed);
+  if (late.some((name) => failedSet.has(name))) return "bad";
+  return late.length || failed.length ? "warn" : "ok";
+};
 /** nodes: none ready → lost; one not ready, under pressure or cordoned (its pods move) → caution; unreadable → blind */
 export function nodes(list: J[] | null): St {
   if (!list) return "blind";

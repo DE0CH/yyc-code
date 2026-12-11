@@ -246,7 +246,7 @@ class HealthPage(unittest.TestCase):
           console.log(JSON.stringify({
             dep: [S.deployments([]), S.deployments(['poller 1/2']), S.deployments(['wisers 0/1', 'poller 1/2']),
                   S.deployments(['monitor 0/1']), S.deployments(['monitor 0/1', 'wisers 0/1'])],
-            cron: [S.cronjobs([], []), S.cronjobs([], ['forums']), S.cronjobs(['digest'], ['forums'])],
+            cron: [S.cronjobs([], []), S.cronjobs([], ['forums']), S.cronjobs(['reports'], []), S.cronjobs(['digest'], ['forums']), S.cronjobs(['digest'], ['digest'])],
             nodes: [S.nodes([{ ready: true }]), S.nodes([{ ready: true }, { ready: false }]), S.nodes([{ ready: false }]), S.nodes(null),
                     S.nodes([{ ready: true, pressure: ['DiskPressure'] }])],
             pod: [S.pod({ state: 'ok', ready: 2 }), S.pod({ state: 'watch', ready: 1 }), S.pod({ state: 'problem', ready: 1 }),
@@ -291,7 +291,7 @@ class HealthPage(unittest.TestCase):
           }));""")
         self.assertEqual(out["dep"], ["ok", "warn", "bad", "warn", "bad"])  # red only with no pod ready, and never for the
         # monitor: it serves nobody, and its process keeps writing this page while /readyz waits on a slow panel (Deyao, 2026-11-17)
-        self.assertEqual(out["cron"], ["ok", "warn", "bad"])         # one failed run amber, late red (swapped, his answer)
+        self.assertEqual(out["cron"], ["ok", "warn", "warn", "warn", "bad"])  # late alone or single failure amber; same job both late & failing red (Deyao, 2026-12-09)
         self.assertEqual(out["nodes"], ["ok", "warn", "bad", "blind", "warn"])
         self.assertEqual(out["pod"], ["ok", "warn", "warn", "bad", "info"])
         self.assertEqual(out["level"], ["ok", "info", "warn", "blind", "bad"])
