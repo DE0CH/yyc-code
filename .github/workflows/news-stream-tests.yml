@@ -48,6 +48,7 @@ jobs:
           cache-dependency-path: news-stream/web-app/package-lock.json
       - name: system packages and Postgres 16
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends postgresql-16 ffmpeg xvfb xauth fonts-noto-cjk
           # local TCP trusted, as on a developer's machine (tests that put a proxy in front of Postgres connect over TCP
