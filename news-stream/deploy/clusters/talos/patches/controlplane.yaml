@@ -27,7 +27,8 @@ configuration:
         # ../apps-access.yaml); a workflow can never take another's name
         - expression: >-
             (claims.repository_id == '1442421985' && claims.environment == 'yyc-ai' &&
-             claims.job_workflow_ref.startsWith('DE0CH/aviary/.github/workflows/deploy.yml@refs/heads/main')) ||
+             (claims.job_workflow_ref.startsWith('DE0CH/aviary/.github/workflows/deploy.yml@refs/heads/main') ||
+              claims.job_workflow_ref.startsWith('DE0CH/aviary/.github/workflows/rollback.yml@refs/heads/main'))) ||
             (claims.environment == 'talos-nodes' &&
              claims.job_workflow_ref.startsWith('DE0CH/yyc-code/.github/workflows/talos-nodes.yml@refs/heads/main')) ||
             (claims.environment == 'talos-cluster' &&
