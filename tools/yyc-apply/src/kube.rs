@@ -152,7 +152,7 @@ impl Kube {
 /// `kustomize build DIR`, every document as JSON (Lists flattened, empty documents dropped).
 pub fn kustomize_build(kustomize: &str, dir: &Path) -> Result<Vec<Value>> {
     let mut c = Command::new(kustomize);
-    c.arg("build").arg(dir);
+    c.args(["build", "--load-restrictor=LoadRestrictionsNone"]).arg(dir);
     let o = run(c, None)?;
     if !o.status.success() {
         bail!(
