@@ -484,9 +484,10 @@ function AiState({ sys, now, w, h, side }: { sys: LiveSys | null; now: number; w
           {p ? <span className="dim">{p.conversations} conversations today</span> : null}</R>;
       })}
       {((a.by_model || []) as J[]).length ? <R k="dim">{((a.by_model || []) as J[]).slice(0, 3).map(m => `${m.model} ${m.calls} (${usd(m.today_usd)})`).join(", ")}</R> : null}
-      <Sec>Errors in the last {a.recent_minutes ?? 15} min; sandbox starts in 24 h</Sec>
-      <R k={rec.failedStarts || rec.modelErrors || rec.hostErrors ? "warnc" : undefined}>
-        {rec.failedStarts ?? "–"} failed starts, {rec.modelErrors ?? "–"} model/tool call errors, {rec.hostErrors ?? "–"} host errors, {rec.blocked ?? "–"} blocked hosts</R>
+      <Sec>Platform errors in the last {a.recent_minutes ?? 15} min; sandbox starts in 24 h</Sec>
+      <R k={rec.failedStarts || rec.sandboxCrashes || rec.modelErrors || rec.hostErrors ? "warnc" : undefined}>
+        {rec.failedStarts ?? "–"} failed starts, {rec.sandboxCrashes ?? 0} harness/supervisor crashes, {rec.modelErrors ?? "–"} model errors, {rec.hostErrors ?? "–"} host errors</R>
+      <R k="dim">{rec.toolErrors ?? 0} tool/upstream errors (seen by agent), {rec.blocked ?? "–"} blocked hosts</R>
       <R>{st24.n ?? "–"} starts, {st24.failed ?? 0} failed, median {n_(st24.p50Ms) != null ? (st24.p50Ms / 1000).toFixed(1) + " s" : "–"}, p95 {n_(st24.p95Ms) != null ? (st24.p95Ms / 1000).toFixed(1) + " s" : "–"}</R>
       <R k="dim" title={s_(a.source) || undefined}>source: YYC AI operator snapshot (its Postgres, Kubernetes, the scaler)</R>
     </div>

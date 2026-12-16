@@ -2480,7 +2480,7 @@ def ai_slim(d):
                      for m in b.get("byModel") or [] if m.get("callsToday")],
         "people_today": [{"owner": p.get("owner"), "conversations": p.get("today"), "live": p.get("live")}
                          for p in d.get("people") or [] if p.get("today") or p.get("live")],
-        "recent": {k: rec.get(k) for k in ("failedStarts", "modelErrors", "hostErrors", "blocked")},
+        "recent": {k: rec.get(k) for k in ("failedStarts", "sandboxCrashes", "modelErrors", "toolErrors", "hostErrors", "blocked")},
         "recent_minutes": d.get("recentMinutes"),
         "starts_24h": starts,
         "scaler": {k: plan.get(k) for k in ("available", "demand", "waiting", "planned", "pending")},

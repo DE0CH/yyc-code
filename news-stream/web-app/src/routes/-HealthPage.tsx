@@ -175,8 +175,8 @@ function aiLines(a: J | null, now: number): Line[] {
   out.push(kv("budget", 0, S.budget(b), b.since ? `budget since ${dt.monthDay(b.since)}` : "budget",
     <><b>{n_(b.spent_usd)?.toFixed(2) ?? "–"}</b> / {n_(b.limit_usd)?.toLocaleString("en-US") ?? "–"}</>));
   if (b.exhausted) out.push(ln("bex", 0, S.budget(b), "used up: model calls are refused"));
-  const rec = (a.recent || {}) as J, errs = (rec.failedStarts || 0) + (rec.modelErrors || 0) + (rec.hostErrors || 0);
-  const errT = [[rec.failedStarts, "start"], [rec.modelErrors, "call"], [rec.hostErrors, "host"]].filter(([n]) => n)
+  const rec = (a.recent || {}) as J, errs = (rec.failedStarts || 0) + (rec.sandboxCrashes || 0) + (rec.modelErrors || 0) + (rec.hostErrors || 0);
+  const errT = [[rec.failedStarts, "start"], [rec.sandboxCrashes, "crash"], [rec.modelErrors, "model"], [rec.hostErrors, "host"]].filter(([n]) => n)
     .map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`).join(", ");
   out.push(errs ? kv("err", 0, S.errorsOver(errs), `failed, ${a.recent_minutes ?? 15} min`, errT) : kv("err", 1, "ok", `failed, ${a.recent_minutes ?? 15} min`, "none"));
   const s24 = (a.starts_24h || {}) as J;
