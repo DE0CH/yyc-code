@@ -24,7 +24,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { BUILD_ID } from "../lib/build";
 import { dt, hkDayOf } from "../lib/dates";
-import { deploymentLost, provider as providerState, stop as stopState, telegram as telegramState, whatsapp as whatsappState, type St } from "../lib/healthStates";
+import { deploymentLost, provider as providerState, recentPlatformErrors, stop as stopState, telegram as telegramState, whatsapp as whatsappState, type St } from "../lib/healthStates";
 import { monoEmoji } from "../lib/monoEmoji";
 import { subscribeUpdate } from "../lib/update";
 import type { Card, LiveData, LiveSys, PanelId } from "../server/live";
@@ -485,9 +485,15 @@ function AiState({ sys, now, w, h, side }: { sys: LiveSys | null; now: number; w
       })}
       {((a.by_model || []) as J[]).length ? <R k="dim">{((a.by_model || []) as J[]).slice(0, 3).map(m => `${m.model} ${m.calls} (${usd(m.today_usd)})`).join(", ")}</R> : null}
       <Sec>Platform errors in the last {a.recent_minutes ?? 15} min; sandbox starts in 24 h</Sec>
-      <R k={rec.failedStarts || rec.sandboxCrashes || rec.modelErrors || rec.hostErrors ? "warnc" : undefined}>
-        {rec.failedStarts ?? "–"} failed starts, {rec.sandboxCrashes ?? 0} harness/supervisor crashes, {rec.modelErrors ?? "–"} model errors, {rec.hostErrors ?? "–"} host errors</R>
-      <R k="dim">{rec.toolErrors ?? 0} tool/upstream errors (seen by agent), {rec.blocked ?? "–"} blocked hosts</R>
+      {(() => {
+        const pe = recentPlatformErrors(rec);
+        return (
+          <>
+            <R k={pe.state === "warn" ? "warnc" : undefined}>{pe.detailed}</R>
+            <R k="dim">{pe.agentVisible}</R>
+          </>
+        );
+      })()}
       <R>{st24.n ?? "–"} starts, {st24.failed ?? 0} failed, median {n_(st24.p50Ms) != null ? (st24.p50Ms / 1000).toFixed(1) + " s" : "–"}, p95 {n_(st24.p95Ms) != null ? (st24.p95Ms / 1000).toFixed(1) + " s" : "–"}</R>
       <R k="dim" title={s_(a.source) || undefined}>source: YYC AI operator snapshot (its Postgres, Kubernetes, the scaler)</R>
     </div>

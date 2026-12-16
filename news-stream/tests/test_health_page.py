@@ -288,6 +288,11 @@ class HealthPage(unittest.TestCase):
                    S.sandbox({ status: 'starting' }),
                    S.stale(59_000), S.stale(61_000), S.unread({ error: 'x' })],
             jarvis: ['waiting', 'idle', 'working', 'background', 'frozen', 'scheduled', 'booting'].map(x => [S.jarvis(x), S.jarvisMarker(x)]),
+            recent: [
+              S.recentPlatformErrors({ toolErrors: 12, blocked: 5 }),
+              S.recentPlatformErrors({ sandboxCrashes: 1, toolErrors: 4 }),
+              S.recentPlatformErrors({ failedStarts: 2, modelErrors: 1, hostErrors: 1 }),
+            ],
           }));""")
         self.assertEqual(out["dep"], ["ok", "warn", "bad", "warn", "bad"])  # red only with no pod ready, and never for the
         # monitor: it serves nobody, and its process keeps writing this page while /readyz waits on a slow panel (Deyao, 2026-11-17)
@@ -303,6 +308,16 @@ class HealthPage(unittest.TestCase):
         self.assertEqual(out["prov"], ["ok", "blind", "ok", "ok", "bad", "bad", "warn", "warn", "warn", "ok"])
         self.assertEqual(out["misc"], ["bad", "ok", "ok", "warn", "bad", "warn", "warn", "info", "ok", "blind", "blind"])
         self.assertEqual(out["jarvis"], [["warn", "warn"], ["warn", "ok"], ["ink", "ink"], ["info", "info"], ["info", "info"], ["info", "info"], ["info", "info"]])
+        # agent-visible toolErrors never trigger warn; platform/crash errors do (shared by desktop + iPhone)
+        self.assertEqual((out["recent"][0]["total"], out["recent"][0]["state"]), (0, "ok"))
+        self.assertEqual((out["recent"][1]["total"], out["recent"][1]["state"], out["recent"][1]["compact"]), (1, "warn", "1 crash"))
+        self.assertEqual((out["recent"][2]["total"], out["recent"][2]["state"], out["recent"][2]["compact"]), (4, "warn", "2 starts, 1 model, 1 host"))
+        # anti-drift guard: both desktop (-LivePage.tsx) and iPhone (-HealthPage.tsx) must delegate to recentPlatformErrors
+        for fname in ("src/routes/-LivePage.tsx", "src/routes/-HealthPage.tsx"):
+            src = open(os.path.join(L.APP, fname)).read()
+            self.assertIn("recentPlatformErrors(", src, f"{fname} must use shared recentPlatformErrors helper")
+            self.assertNotIn("rec.modelErrors", src, f"{fname} must not duplicate rec.modelErrors classification")
+            self.assertNotIn("rec.toolErrors", src, f"{fname} must not duplicate rec.toolErrors classification")
         # no green anywhere on the page: normal is quiet ink
         self.assertNotIn("var(--ok)", open(os.path.join(L.APP, "src/styles/health.css")).read())
 

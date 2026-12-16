@@ -64,8 +64,48 @@ export const level = (l: unknown): St => LEVEL[String(l)] ?? "warn";
 export const sandbox = (x: J): St => (x.status === "starting" ? "info" : "ok");
 /** the budget used up: model calls are refused → lost */
 export const budget = (b: J): St => (b.exhausted ? "bad" : "ok");
-/** the counts of the last minutes (failed starts, failed calls, host errors): errors that are over → caution */
+/** the counts of the last minutes (failed starts, harness/supervisor crashes, model errors, host errors): errors that are over → caution */
 export const errorsOver = (n: number): St => (n > 0 ? "warn" : "ok");
+
+/**
+ * Single source of truth for desktop (-LivePage.tsx) and iPhone (-HealthPage.tsx) recent-error classification.
+ * Only agent-invisible platform/model failures trigger caution (`warn`); agent-visible tool/upstream errors
+ * (`toolErrors`, e.g. Feishu 500 or tool DB timeout) and `blocked` hosts stay informational.
+ */
+export const PLATFORM_ERROR_FIELDS = [
+  { key: "failedStarts", short: "start", long: "failed starts", fallback: "–" },
+  { key: "sandboxCrashes", short: "crash", long: "harness/supervisor crashes", fallback: "0" },
+  { key: "modelErrors", short: "model", long: "model errors", fallback: "–" },
+  { key: "hostErrors", short: "host", long: "host errors", fallback: "–" },
+] as const;
+
+export function recentPlatformErrors(rec: J | null | undefined): {
+  total: number;
+  state: St;
+  compact: string;
+  detailed: string;
+  agentVisible: string;
+} {
+  const r = rec || {};
+  let total = 0;
+  const compactParts: string[] = [];
+  const detailedParts: string[] = [];
+  for (const f of PLATFORM_ERROR_FIELDS) {
+    const raw = r[f.key];
+    const n = typeof raw === "number" ? raw : 0;
+    total += n;
+    if (n > 0) compactParts.push(`${n} ${f.short}${n === 1 ? "" : "s"}`);
+    detailedParts.push(`${raw ?? f.fallback} ${f.long}`);
+  }
+  const agentVisible = `${r.toolErrors ?? 0} tool/upstream errors (seen by agent), ${r.blocked ?? "–"} blocked hosts`;
+  return {
+    total,
+    state: errorsOver(total),
+    compact: compactParts.join(", "),
+    detailed: detailedParts.join(", "),
+    agentVisible,
+  };
+}
 
 // ---- providers ----
 /** providers whose credit exhaustion stops both YYC AI and Newswatch completely → lost (red) */

@@ -175,10 +175,8 @@ function aiLines(a: J | null, now: number): Line[] {
   out.push(kv("budget", 0, S.budget(b), b.since ? `budget since ${dt.monthDay(b.since)}` : "budget",
     <><b>{n_(b.spent_usd)?.toFixed(2) ?? "–"}</b> / {n_(b.limit_usd)?.toLocaleString("en-US") ?? "–"}</>));
   if (b.exhausted) out.push(ln("bex", 0, S.budget(b), "used up: model calls are refused"));
-  const rec = (a.recent || {}) as J, errs = (rec.failedStarts || 0) + (rec.sandboxCrashes || 0) + (rec.modelErrors || 0) + (rec.hostErrors || 0);
-  const errT = [[rec.failedStarts, "start"], [rec.sandboxCrashes, "crash"], [rec.modelErrors, "model"], [rec.hostErrors, "host"]].filter(([n]) => n)
-    .map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`).join(", ");
-  out.push(errs ? kv("err", 0, S.errorsOver(errs), `failed, ${a.recent_minutes ?? 15} min`, errT) : kv("err", 1, "ok", `failed, ${a.recent_minutes ?? 15} min`, "none"));
+  const pe = S.recentPlatformErrors(a.recent as J);
+  out.push(pe.total ? kv("err", 0, pe.state, `failed, ${a.recent_minutes ?? 15} min`, pe.compact) : kv("err", 1, "ok", `failed, ${a.recent_minutes ?? 15} min`, "none"));
   const s24 = (a.starts_24h || {}) as J;
   out.push(kv("s24", 0, "ok", "starts 24 h", <><b>{s24.n ?? "–"}</b>, {s24.failed ?? 0} failed</>));
   if (n_(s24.p50Ms) != null) out.push(sub("s24t", 1, <>median <b>{(s24.p50Ms / 1000).toFixed(1)} s</b>, p95 <b>{n_(s24.p95Ms) != null ? (s24.p95Ms / 1000).toFixed(1) + " s" : "–"}</b></>));
