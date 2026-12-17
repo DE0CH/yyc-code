@@ -311,7 +311,7 @@ class HealthPage(unittest.TestCase):
         # agent-visible toolErrors never trigger warn; platform/crash errors do (shared by desktop + iPhone)
         self.assertEqual((out["recent"][0]["total"], out["recent"][0]["state"]), (0, "ok"))
         self.assertEqual((out["recent"][1]["total"], out["recent"][1]["state"], out["recent"][1]["compact"]), (1, "warn", "1 crash"))
-        self.assertEqual((out["recent"][2]["total"], out["recent"][2]["state"], out["recent"][2]["compact"]), (4, "warn", "2 starts, 1 model, 1 host"))
+        self.assertEqual((out["recent"][2]["total"], out["recent"][2]["state"], out["recent"][2]["compact"]), (4, "bad", "2 starts, 1 model, 1 host"))
         # anti-drift guard: both desktop (-LivePage.tsx) and iPhone (-HealthPage.tsx) must delegate to recentPlatformErrors
         for fname in ("src/routes/-LivePage.tsx", "src/routes/-HealthPage.tsx"):
             src = open(os.path.join(L.APP, fname)).read()
