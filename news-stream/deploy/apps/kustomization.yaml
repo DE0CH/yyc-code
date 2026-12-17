@@ -37,7 +37,7 @@ configMapGenerator:
 images:
   - name: yyc-news-stream
     newName: ghcr.io/de0ch/yyc-news-stream
-    newTag: 'e9aee9c3e174'
+    newTag: '0b1f4541364b'
   - name: yyc-mcp
     newName: ghcr.io/de0ch/yyc-mcp
     newTag: '9261f857bc83'
