@@ -98,9 +98,11 @@ export function recentPlatformErrors(rec: J | null | undefined): {
     detailedParts.push(`${raw ?? f.fallback} ${f.long}`);
   }
   const agentVisible = `${r.toolErrors ?? 0} tool/upstream errors (seen by agent), ${r.blocked ?? "–"} blocked hosts`;
+  const failedStarts = typeof r.failedStarts === "number" ? r.failedStarts : 0;
   return {
     total,
-    state: errorsOver(total),
+    // A failed sandbox start means the core computer layer could not start -> red ("bad"), not amber ("warn").
+    state: failedStarts > 0 ? "bad" : errorsOver(total),
     compact: compactParts.join(", "),
     detailed: detailedParts.join(", "),
     agentVisible,
