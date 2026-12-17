@@ -556,6 +556,7 @@ class LivePage(unittest.TestCase):
         sp, ap = page.locator(".lp[data-panel=sys]"), page.locator("[data-ai-state]")
 
         def amber(snap, h):
+            snap["recent"]["failedStarts"] = 0
             d = snap["service"]["deployments"]
             d[0].update(ready=1, state="problem")  # a hermit from before "watch": short, the other pod serves
             d[1].update(ready=1, state="watch")
