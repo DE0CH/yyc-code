@@ -400,9 +400,9 @@ const SYS_STALE_MS = 60_000;
 function aiBad(c: Card) {
   return (c.what === "status" && c.state === "problem") || (c.what === "start" && c.ok === false && !c.quiet);
 }
-/** an error that is over: a refused or failed call, a host error (amber) */
+/** an error that is over: a refused or failed model call, a host error (amber); tool/internet egress stays quiet */
 function aiPast(c: Card) {
-  return c.what === "egress" || (c.what === "host" && !!c.error);
+  return (c.what === "egress" && c.kind === "model") || (c.what === "host" && !!c.error);
 }
 
 function AiCard({ c }: { c: Card }) {
@@ -429,9 +429,11 @@ function AiCard({ c }: { c: Card }) {
     case "host":
       return <><div className="m"><span className="num">{hhmmss(c.t)}</span>{tag(s_(c.kind) || "host", c.error ? "warn" : "")}<span>{s_(c.host)}</span>{s_(c.owner) && <span className="dim">{who(c.owner)}</span>}</div>
         <X lines={2} k={c.error ? "warn" : "dim"}>{s_(c.error) || s_(c.detail) || ""}</X></>;
-    case "egress":
-      return <><div className="m"><span className="num">{hhmmss(c.t)}</span>{tag(`${s_(c.kind) || "egress"} ${n_(c.status) ?? s_(c.decision) ?? ""}`, "warn")}<span>{who(c.owner)}</span></div>
-        <X lines={2} k="warn">{s_(c.host)}{s_(c.path) ? s_(c.path) : ""}: {s_(c.decision)}</X></>;
+    case "egress": {
+      const model = c.kind === "model";
+      return <><div className="m"><span className="num">{hhmmss(c.t)}</span>{tag(`${s_(c.kind) || "egress"} ${n_(c.status) ?? s_(c.decision) ?? ""}`, model ? "warn" : "")}<span>{who(c.owner)}</span></div>
+        <X lines={2} k={model ? "warn" : "dim"}>{s_(c.host)}{s_(c.path) ? s_(c.path) : ""}: {s_(c.decision)}</X></>;
+    }
     case "status": {
       const [label, k] = STATUS[s_(c.state) || ""] || [s_(c.state) || "?", ""];
       const f = Array.isArray(c.findings) ? (c.findings as string[]) : [];

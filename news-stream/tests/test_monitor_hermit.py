@@ -63,6 +63,24 @@ class HermitSnapshot(unittest.TestCase):
         json.dumps(events)
         self.assertIsInstance(cur2, dict)
 
+    def test_activity_only_emits_model_egress_errors(self):
+        d = snapshot()
+        d["egress"]["recent"] = [{"at": "2026-11-04T10:00:00Z", "kind": "model", "host": "openrouter.ai", "path": "/v1", "status": 502, "decision": "allow", "owner": "a@yyc.hk", "quiet": False}]
+        _, cur = monitor.ai_activity(d, None)
+        d2 = snapshot()
+        d2["at"] = "2026-11-04T10:00:20Z"
+        d2["egress"]["recent"] = [
+            {"at": "2026-11-04T10:00:05Z", "kind": "tools", "host": "tools", "path": "/v1/fetch", "status": 500, "decision": "allow", "owner": "a@yyc.hk", "quiet": False},
+            {"at": "2026-11-04T10:00:06Z", "kind": "route", "host": "api.exa.ai", "path": "/search", "status": 429, "decision": "allow", "owner": "a@yyc.hk", "quiet": False},
+            {"at": "2026-11-04T10:00:07Z", "kind": "internet", "host": "example.com", "path": "/", "status": 403, "decision": "deny:not_allowed", "owner": "a@yyc.hk", "quiet": False},
+            {"at": "2026-11-04T10:00:08Z", "kind": "model", "host": "openrouter.ai", "path": "/v1/messages", "status": 402, "decision": "deny:budget", "owner": "a@yyc.hk", "quiet": False},
+        ]
+        events, _ = monitor.ai_activity(d2, cur)
+        eg = [e for _, e in events if e.get("what") == "egress"]
+        self.assertEqual(len(eg), 1)
+        self.assertEqual(eg[0]["kind"], "model")
+        self.assertEqual(eg[0]["status"], 402)
+
     def test_bearer_only(self):
         with mock.patch.dict(os.environ, {"HERMIT_OPS_TOKEN": "t"}), mock.patch.object(monitor, "get") as g:
             monitor.ai_snapshot()

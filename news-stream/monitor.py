@@ -2531,8 +2531,9 @@ def ai_activity(d, cur):
                                   "error": data.get("error") if isinstance(data, dict) else None,
                                   "detail": json.dumps(data, ensure_ascii=False)[:300] if data else None}))
     for r in eg:
-        # quiet = expected noise or a provider glitch Claude Code retries (Jarvis 3 ops.ts QUIET; Deyao, 2026-11-02)
-        if (r.get("at") or "") > (cur.get("egress") or "") and not r.get("quiet"):
+        # only model-layer egress failures (invisible to the agent's tool loop) belong in the platform error stream;
+        # tools/route errors are seen by the agent, and blocked internet requests are normal (aviary summary.ts lately)
+        if (r.get("at") or "") > (cur.get("egress") or "") and not r.get("quiet") and r.get("kind") == "model":
             out.append((r["at"], {"what": "egress", "kind": r.get("kind"), "host": r.get("host"), "path": (r.get("path") or "")[:200],
                                   "status": r.get("status"), "decision": r.get("decision"), "owner": r.get("owner")}))
     if health and cur.get("health") and health != cur.get("health"):
