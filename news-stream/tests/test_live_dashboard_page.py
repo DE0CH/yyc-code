@@ -459,11 +459,11 @@ class LivePage(unittest.TestCase):
                   "1 failed starts", "14 starts, 1 failed", "median 4.3 s", "model calls", "+7 calls", "sandbox start failed",
                   "host_boot_timeout", "model 402", "sandbox started"):
             self.assertIn(x, ai_)
-        # errors that are over (the failed start, the 402) are cautions: amber, not red (Deyao, 2026-11-17)
-        self.assertEqual(page.locator(".lp[data-panel=ai] li.cau").count(), 2)
-        self.assertEqual(page.locator(".lp[data-panel=ai]").locator("li.bad, .badt, .why").count(), 0)
-        self.assertEqual(page.locator(".lp[data-panel=ai] li.cau .tag.warn", has_text="sandbox start failed").count(), 1)
-        self.assertEqual(page.locator("[data-ai-state] .row.warnc", has_text="1 failed starts").count(), 1)
+        # sandbox start failed is red (core service outage); other past errors (the 402) stay amber
+        self.assertEqual(page.locator(".lp[data-panel=ai] li.cau").count(), 1)
+        self.assertEqual(page.locator(".lp[data-panel=ai] li.bad").count(), 1)
+        self.assertEqual(page.locator(".lp[data-panel=ai] li.bad .tag.badt", has_text="sandbox start failed").count(), 1)
+        self.assertEqual(page.locator("[data-ai-state] .row.why", has_text="1 failed starts").count(), 1)
         # the bot's start refused at its own limit: a plain grey card, neither red nor amber (Deyao, 2026-11-17)
         refused = page.locator(".lp[data-panel=ai] li", has_text="sandbox start refused")
         self.assertEqual(refused.count(), 1)

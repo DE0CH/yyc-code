@@ -396,13 +396,13 @@ const clock = (v: unknown) => (s_(v) ? hhmmss(Date.parse(s_(v)!)) : "–");
 /** live:sys older than this: its areas say since when */
 const SYS_STALE_MS = 60_000;
 
-/** YYC AI's status turned to problem: the one activity card that says a service is lost now */
+/** YYC AI's status turned to problem, or a sandbox start failed (core component outage): red */
 function aiBad(c: Card) {
-  return c.what === "status" && c.state === "problem";
+  return (c.what === "status" && c.state === "problem") || (c.what === "start" && c.ok === false && !c.quiet);
 }
-/** an error that is over: a failed sandbox start, a refused or failed call, a host error (amber) */
+/** an error that is over: a refused or failed call, a host error (amber) */
 function aiPast(c: Card) {
-  return (c.what === "start" && c.ok === false && !c.quiet) || c.what === "egress" || (c.what === "host" && !!c.error);
+  return c.what === "egress" || (c.what === "host" && !!c.error);
 }
 
 function AiCard({ c }: { c: Card }) {
@@ -418,9 +418,9 @@ function AiCard({ c }: { c: Card }) {
     case "start": {
       // quiet: refused at the account's own sandbox limit, which hermit's notifyPersonLimit says needs nobody: grey
       const quiet = c.ok === false && !!c.quiet;
-      return <><div className="m"><span className="num">{hhmmss(c.t)}</span>{quiet ? tag("sandbox start refused") : c.ok === false ? tag("sandbox start failed", "warn") : tag("sandbox started")}<span>{who(c.owner)}</span></div>
+      return <><div className="m"><span className="num">{hhmmss(c.t)}</span>{quiet ? tag("sandbox start refused") : c.ok === false ? tag("sandbox start failed", "badt") : tag("sandbox started")}<span>{who(c.owner)}</span></div>
         <X>{[s_(c.host) ? `host ${s_(c.host)}` : "no host", n_(c.ms) != null ? `${(n_(c.ms)! / 1000).toFixed(1)} s` : null].filter(Boolean).join(", ")}</X>
-        {quiet ? <X k="dim">at its own sandbox limit</X> : s_(c.reason) && <X k={c.ok === false ? "warn" : "dim"}>{s_(c.reason)}</X>}</>;
+        {quiet ? <X k="dim">at its own sandbox limit</X> : s_(c.reason) && <X k={c.ok === false ? "why" : "dim"}>{s_(c.reason)}</X>}</>;
     }
     case "release":
       return <><div className="m"><span className="num">{hhmmss(c.t)}</span>{tag("sandbox released")}<span>{who(c.owner)}</span></div>
@@ -489,7 +489,7 @@ function AiState({ sys, now, w, h, side }: { sys: LiveSys | null; now: number; w
         const pe = recentPlatformErrors(rec);
         return (
           <>
-            <R k={pe.state === "warn" ? "warnc" : undefined}>{pe.detailed}</R>
+            <R k={stClass(pe.state)}>{pe.detailed}</R>
             <R k="dim">{pe.agentVisible}</R>
           </>
         );
