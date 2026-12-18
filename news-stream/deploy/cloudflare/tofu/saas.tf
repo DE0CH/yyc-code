@@ -81,5 +81,5 @@ resource "cloudflare_workers_route" "edge" {
   for_each = toset(local.edge_routes)
   zone_id  = local.zone
   pattern  = each.value
-  script   = "yyc-edge"
+  script   = local.paused ? "yyc-paused" : "yyc-edge"
 }

@@ -140,5 +140,5 @@ resource "cloudflare_dns_record" "aiwatch" {
 resource "cloudflare_workers_route" "aiwatch" {
   zone_id = local.zone
   pattern = "aiwatch.${local.domain}/*"
-  script  = "yyc-aiwatch"
+  script  = local.paused ? "yyc-paused" : "yyc-aiwatch"
 }

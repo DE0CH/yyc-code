@@ -85,4 +85,5 @@ locals {
   zone    = "20fd1e5a919a87b5d54c1e037b292ee7" # yyc-internal.com
   domain  = "yyc-internal.com"
   team    = "yyc-hk" # yyc-hk.cloudflareaccess.com (yyc.cloudflareaccess.com belongs to someone else)
+  paused  = true     # flip to false to restore all YYC frontends and APIs
 }

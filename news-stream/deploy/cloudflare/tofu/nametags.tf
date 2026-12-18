@@ -13,7 +13,7 @@ resource "cloudflare_dns_record" "nametags" {
 resource "cloudflare_workers_route" "nametags" {
   zone_id = local.zone
   pattern = "tags.${local.domain}/*"
-  script  = "yyc-nametags"
+  script  = local.paused ? "yyc-paused" : "yyc-nametags"
 }
 
 # the Mac print bridge (claude-env scripts/niimbot/niimbot.py serve; store yyc YYC_NAMETAGS_BRIDGE_ID/_SECRET), also
@@ -68,7 +68,7 @@ resource "cloudflare_dns_record" "nametags_register" {
 resource "cloudflare_workers_route" "nametags_register" {
   zone_id = local.zone
   pattern = "register.${local.domain}/*"
-  script  = "yyc-nametags"
+  script  = local.paused ? "yyc-paused" : "yyc-nametags"
 }
 resource "cloudflare_turnstile_widget" "nametags_register" {
   provider   = cloudflare.turnstile

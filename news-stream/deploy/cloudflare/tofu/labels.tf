@@ -15,7 +15,7 @@ resource "cloudflare_dns_record" "labels" {
 resource "cloudflare_workers_route" "labels" {
   zone_id = local.zone
   pattern = "labels.${local.domain}/*"
-  script  = "yyc-labels"
+  script  = local.paused ? "yyc-paused" : "yyc-labels"
 }
 
 resource "cloudflare_zero_trust_access_service_token" "labels_ai" {

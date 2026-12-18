@@ -34,5 +34,5 @@ resource "cloudflare_dns_record" "drive" {
 resource "cloudflare_workers_route" "drive" {
   zone_id = local.zone
   pattern = "${local.drive_host}/*"
-  script  = "yyc-drive"
+  script  = local.paused ? "yyc-paused" : "yyc-drive"
 }

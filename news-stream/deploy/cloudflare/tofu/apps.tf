@@ -22,5 +22,5 @@ resource "cloudflare_zero_trust_access_application" "apps" {
 resource "cloudflare_workers_route" "apps" {
   zone_id = local.zone
   pattern = "ai.${local.domain}/apps/*"
-  script  = "yyc-ai-apps"
+  script  = local.paused ? "yyc-paused" : "yyc-ai-apps"
 }
