@@ -38,8 +38,9 @@ on:
       - .github/workflows/yyc-apps.yml
   pull_request:
     paths: *paths
-  schedule:
-    - cron: "37 */3 * * *"
+  # PAUSED 2026-12-18 (YYC teardown): re-enable schedule when restoring yyc-talos.
+  # schedule:
+  #   - cron: "37 */3 * * *"
   workflow_dispatch:
     inputs:
       mode: {type: choice, options: [apply, plan], default: apply}
@@ -95,8 +96,9 @@ jobs:
         run: python3 infra/seal.py --check --names-only --allow-unsealed
 
   deploy:
+    # PAUSED 2026-12-18 (YYC teardown): remove `false &&` when restoring yyc-talos.
     needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: false && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     concurrency:

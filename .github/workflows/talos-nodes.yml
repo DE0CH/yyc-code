@@ -11,8 +11,9 @@ name: talos-nodes
 #   clusters/talos/patches/controlplane.yaml, RBAC in clusters/talos/node-work.yaml). It holds no Talos or cluster
 #   credential: the upgrade runs as a Job in talos-ops with the Talos role Talos itself issues there.
 on:
-  schedule:
-    - cron: "0 20 * * 1"          # Tuesday 04:00 HKT (Monday 20:00 UTC)
+  # PAUSED 2026-12-18 (YYC teardown): re-enable schedule when restoring yyc-talos.
+  # schedule:
+  #   - cron: "0 20 * * 1"          # Tuesday 04:00 HKT (Monday 20:00 UTC)
   push:
     branches: [main]
     paths: [news-stream/deploy/clusters/talos/release.env]
